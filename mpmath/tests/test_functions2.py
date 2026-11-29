@@ -2603,7 +2603,6 @@ def test_harmonic_small_argument():
     with mp.workdps(50):
         ref = harmonic(x)
     assert abs(harmonic(x)/ref - 1) < 1e-14
-    # both parts must be accurate for complex arguments too
     for z in [1e-20j, 1e-300j, 1e-5j, 1e-20 + 1e-20j, 1e-30 + 1e-5j,
               -1e-5 + 1e-5j, 1e-5 + 1e-100j]:
         with mp.workdps(50):
