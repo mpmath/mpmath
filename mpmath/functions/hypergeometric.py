@@ -1236,6 +1236,10 @@ def appellf1(ctx, a, b1, b2, c, x, y, *, eliminate=True, eliminate_all=False,
         b1, b2 = b2, b1
     def ok(x):
         return abs(x) < 0.99
+    # With fixed precision, hyp2f1() can be less accurate than
+    # the double series used for ok(x).
+    if x == y and not (ctx._fixed_precision and ok(x)):
+        return ctx.hyp2f1(a, b1+b2, c, x, **kwargs)
     # Finite cases
     if ctx.isnpint(a):
         pass
