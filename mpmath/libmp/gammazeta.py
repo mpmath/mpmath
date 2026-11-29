@@ -655,7 +655,7 @@ def mpc_harmonic(z, prec, rnd):
             c = mpc_mul_mpf(z, mpf_neg(mpf_zeta_int(3, wp)), wp)
             c = mpc_add_mpf(c, mpf_zeta_int(2, wp), wp)
             return mpc_mul(z, c, prec, rnd)
-        # The real part of H(z) is about zeta(2)*x + zeta(3)*y**2 for
+        # The real part of H(z) is about zeta(2)*x + zeta(3)*(y**2 - x**2) for
         # small z, so that many more bits cancel in psi0(1+z)+euler.
         k = -2*ymag
         if x[1]:
