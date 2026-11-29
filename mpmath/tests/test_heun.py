@@ -191,14 +191,63 @@ def test_step_below_working_precision_retries():
     assert v.ae(ref)
 
 
-def test_symmetries():
-    a, q = mpc(mpf(1)/2, mpf(1)/3), mpc(mpf(1)/3, -mpf(1)/6)
-    z = mpc(5, 1)/4
-    alpha, beta, gamma, delta = mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5
+# Inputs (a, q, alpha, beta, gamma, delta, z) for the identity tests. Both
+# sides of an identity get the same input, so plain floats serve at every
+# precision, unlike the integer ratios of the value checks. P_* are (q,
+# alpha, beta, gamma, delta).
+P_REAL = (1/3, 0.5, 0.75, 2/3, 0.8)
+P_COMPLEX_Q = (1/3 - 1j/6, 0.5, 0.75, 2/3, 0.8)
+P_NEGATIVE_GAMMA = (-1.25, 7/3, -0.2, -1.5, 2.5)
+P_COMPLEX = (1 + 2j, 0.5 + 1j, -1/3 + 0.5j, 1.25 - 1j, 1.5 + 1j/3)
+
+# Every case has Im(a)*Im(z) <= 0, which is enough for both sides of
+# test_mobius_identity to reach the same branch.
+IDENTITY_CASES = [
+    (2, *P_REAL, 0.1),                            # Maclaurin series only
+    (2, *P_REAL, -0.75),                          # real, inside the unit disk
+    (2, *P_COMPLEX_Q, 1.25 + 0.25j),              # past 1, short of a
+    (-1.5, *P_NEGATIVE_GAMMA, -2 + 0.5j),         # near the cut through a < 0
+    (1/3, *P_COMPLEX_Q, 0.25 + 0.25j),            # 0 < a < 1 and |z| > a
+    (0.75, *P_COMPLEX, -5),                       # complex exponents, far z
+    (0.5 + 1j/3, *P_REAL, 2 - 3j),                # complex a, far z
+    (1 + 0.25j, *P_NEGATIVE_GAMMA, 0.75 - 0.5j),  # a close to 1
+    (3 - 2j, *P_COMPLEX, 1.25 + 0.125j),          # near the cut [1, inf)
+    (0.75, 1/3, 0.5, 0.75, -20.5, 30, -50),       # large, precision retry
+    (2, 25, 20.5, -22.25, 2/3, 0.8, -50),         # large, value near 1e32
+]
+
+
+@pytest.mark.parametrize('args', IDENTITY_CASES + [
+    # Complex a with z in the same open half-plane, so not in IDENTITY_CASES.
+    # On the first input the two sides of test_mobius_identity lie on
+    # different branches.
+    (0.5 + 1j/3, *P_COMPLEX_Q, 1.25 + 0.25j),     # path passes between 1 and a
+    (0.5 + 1j/3, *P_REAL, 0.75 + 0.625j),         # near the cut through a
+])
+def test_symmetries(args):
+    a, q, alpha, beta, gamma, delta, z = args
     v = heung(a, q, alpha, beta, gamma, delta, z)
     assert heung(a, q, beta, alpha, gamma, delta, z).ae(v)
     c = [mp.conj(x) for x in (a, q, alpha, beta, gamma, delta, z)]
     assert heung(*c).ae(v.conjugate())
+
+
+@pytest.mark.parametrize('dps', [15, 30])
+@pytest.mark.parametrize('args', IDENTITY_CASES)
+def test_mobius_identity(args, dps):
+    # DLMF 31.3.13, from the map z -> z/(z-1). The map bends the segment from
+    # 0 to z into a circular arc, while heung follows the chord. Arc and
+    # chord stay on the side of the real axis where z/(z-1) lies. When
+    # Im(a)*Im(z) <= 0 the singular point a/(a-1) is not on that side, so
+    # both paths reach the same branch.
+    mp.dps = dps
+    a, q, alpha, beta, gamma, delta, z = [mp.convert(x) for x in args]
+    v = heung(a, q, alpha, beta, gamma, delta, z)
+    with mp.workdps(dps + 10):
+        ref = (1 - z)**(-alpha)*heung(a/(a - 1), (a*alpha*gamma - q)/(a - 1),
+                                      alpha, alpha + 1 - delta, gamma,
+                                      alpha + 1 - beta, z/(z - 1))
+    assert v.ae(ref)
 
 
 @pytest.mark.parametrize('args', [
