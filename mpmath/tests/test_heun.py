@@ -21,7 +21,7 @@ value at every precision.
 
 import pytest
 
-from mpmath import fp, heung, iv, mp, mpc, mpf, sqrt
+from mpmath import fp, heung, mp, mpc, mpf, sqrt
 from mpmath.functions.heun import _series
 
 # Sage script for the HL_*, SECOND_* and LARGE_DELTA_VALUE values. Run it with
@@ -219,9 +219,10 @@ def test_symmetries():
     (2, float('nan'), 1, 1, 1, 1, 0.5),
     (2, 1, 1, 1, 1, float('inf'), 0.5),
 ])
-def test_domain_errors(args):
+@pytest.mark.parametrize('ctx', [mp, fp])
+def test_domain_errors(ctx, args):
     with pytest.raises(ValueError):
-        heung(*args)
+        ctx.heung(*args)
 
 
 def test_domain_errors_complex_ray():
@@ -274,6 +275,16 @@ def test_context_and_types():
     # v is rounded to 100 bits, so it differs from the 136-bit reference.
     assert abs(v - ref) > 0
 
+    fargs = (2, 1/3, 1/2, 3/4, 2/3, 4/5)
+    assert type(fp.heung(*fargs, 1/4)) is float
+    assert type(fp.heung(*fargs, (1 + 1j)/4)) is complex
+    assert type(fp.heung(*fargs, 1/4 + 0j)) is complex
+    r = fp.heung(*fargs, 0)
+    assert r == 1 and type(r) is float
+    c = fp.heung(*fargs, 0j)
+    assert c == 1 and type(c) is complex
+    assert mp.prec == prec
+
 
 def test_maxterms_limit():
     with pytest.raises(mp.NoConvergence):
@@ -290,14 +301,45 @@ def test_series_never_sums_beyond_maxterms():
         _series(mp, terms, 0, mpf(1), mpf(0), mpf(2)**-60, 3, 0, 3)
 
 
-@pytest.mark.parametrize('ctx', [fp, iv])
-def test_other_contexts_not_implemented(ctx):
-    with pytest.raises(NotImplementedError):
-        ctx.heung(2, 1/3, 1/2, 3/4, 2/3, 4/5, 1/4)
-
-
 def test_mpc_input_with_zero_imaginary_part_returns_mpc():
     args = (2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5)
     for z in [mpc(mpf(1)/4, 0), mpc(0)]:
         assert type(heung(*args, z)) is mpc
     assert heung(*args, mpc(mpf(1)/4, 0)).ae(heung(*args, mpf(1)/4))
+
+
+@pytest.mark.parametrize('args', [
+    (2, 1/3, 1/2, 3/4, 2/3, 4/5, 1/4),
+    (2, 1/3, 1/2, 3/4, 2/3, 4/5, (5 + 1j)/4),
+    (0.5 + 1j/3, 1/3 - 1j/6, 1/2, 3/4, 2/3, 4/5, (5 + 1j)/4),
+    (4, 9/4, 3/2, 3/2, 1/2, 2, 0.2),
+    (4, 9/4, 3/2, 3/2, 1/2, 2, 1.5 + 0.5j),
+    (4, 9/4, 3/2, 3/2, 1/2, 2, -3 + 2j),
+    (4, 9/4, 3/2, 3/2, 1/2, 2, 6 - 1j),
+    (4, 9/4, 3/2, 3/2, 1/2, 2, -7.0),
+])
+def test_fp_values(args):
+    got = fp.heung(*args)
+    # mp.convert of a double is exact, so mp evaluates the same input.
+    with mp.workdps(30):
+        ref = complex(mp.heung(*args))
+    assert abs(got - ref) <= 1e-12*abs(ref)
+
+
+def test_fp_cut_test_is_exact():
+    # In doubles, z*conj(a) for z one ulp below a = 0.21 rounds onto the cut.
+    args = (0.21, 1, 0.5, 0.75, 2/3, 0.8)
+    with pytest.raises(ValueError):
+        fp.heung(*args, 0.21)
+    z = 0.21 - 2**-55
+    with mp.workdps(30):
+        ref = float(mp.heung(*args, z))
+    assert abs(fp.heung(*args, z) - ref) <= 1e-12*abs(ref)
+
+
+def test_fp_step_not_resolved(monkeypatch):
+    # A real path never stalls, and a complex one depends on libm hypot
+    # through abs, so the unresolved step is simulated.
+    monkeypatch.setattr('mpmath.functions.heun._evaluate', lambda *args: None)
+    with pytest.raises(fp.NoConvergence):
+        fp.heung(2, 1/3, 1/2, 3/4, 2/3, 4/5, 1/4)

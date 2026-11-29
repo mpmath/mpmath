@@ -19,7 +19,8 @@
 # the rounding noise (2**-wp times the largest series sum on the path) and
 # that estimate is below 2**-(2*prec + 40) (see heung). The estimate does not
 # include error growth along the path. Otherwise the guard bits double, up to
-# maxprec.
+# maxprec. A fixed-precision context (fp) cannot adapt, so it evaluates the
+# path once and returns the value unchecked.
 #
 # The origin recurrence is DLMF 31.3.3 with n = j + 1. The recurrence at an
 # ordinary point is the plain Taylor recurrence of the equation multiplied by
@@ -229,8 +230,16 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     *maxterms* (largest term index in one series) limit the work, and
     ``NoConvergence`` is raised when either is exceeded. By default *maxprec*
     is ``int(1000*p**0.25 + 4*p)``, where `p` is the working precision in
-    bits, and *maxterms* is ``2*maxprec + 1000``. The contexts ``fp`` and
-    ``iv`` raise ``NotImplementedError``.
+    bits, and *maxterms* is ``2*maxprec + 1000``.
+
+    In the ``fp`` context the precision is fixed: the path is evaluated once
+    in double precision, *maxprec* is not used, and the result is not
+    checked. Large parameters, or a path that passes close to a singular
+    point, can then give an inaccurate or completely wrong value without an
+    error. Extreme inputs can also raise ``OverflowError`` or
+    ``ZeroDivisionError``, or return ``inf`` or ``nan``. ``NoConvergence``
+    is raised when a series needs more than *maxterms* terms, or when `z` is
+    closer to a singular point than double precision resolves.
 
     **Examples**
 
@@ -240,6 +249,11 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
         >>> mp.dps = 25; mp.pretty = True
         >>> heung(2, 1/mpf(3), 0.5, 0.75, 2/mpf(3), 4/mpf(5), 0.25)
         1.071417042933064090803712
+
+    The same value in double precision::
+
+        >>> fp.heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, 0.25)
+        1.07141704293306...
 
     A value outside that disk, at a complex argument::
 
@@ -286,10 +300,12 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     The power series at the origin is used for `|z| \le \min(1, |a|)/3`.
     Farther out, the solution is continued with Taylor series about points on
     the segment, each step at most one third of the distance to the nearest
-    singular point. The working precision is increased automatically until
-    two evaluations at different precisions agree, or until the value is
-    within an estimate of the rounding noise and that estimate is below
-    `2^{-(2p+40)}`, where `p` is the precision in bits.
+    singular point. In the ``mp`` context the working precision is increased
+    automatically until two evaluations at different precisions agree, or
+    until the value is within an estimate of the rounding noise and that
+    estimate is below `2^{-(2p+40)}`, where `p` is the precision in bits. In
+    the ``fp`` context neither the precision check nor the rule for zero below
+    applies.
 
     Hence a true value whose absolute size is below about `2^{-(2p+40)}` may
     be returned as exactly zero, because it cannot be told apart from
@@ -309,11 +325,6 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
 
     3. Wolfram `HeunG <https://reference.wolfram.com/language/ref/HeunG.html>`_.
     """
-    # A top-level import is circular: ctx_mp imports ctx_base, which imports
-    # this package.
-    from ..ctx_mp import MPContext
-    if not isinstance(ctx, MPContext):
-        raise NotImplementedError("heung is only implemented for mp contexts")
     args = [ctx.convert(x) for x in (a, q, alpha, beta, gamma, delta, z)]
     for x in args:
         if not ctx.isfinite(x):
@@ -324,9 +335,16 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     if ctx.isnpint(gamma):
         raise ValueError("heung: gamma must not be a nonpositive integer")
 
-    if _on_ray(ctx, z, ctx.one):
+    if ctx._fixed_precision:
+        # Products of doubles round, so the test runs in mp, where the
+        # conversion of a double and the exact operations lose nothing.
+        ectx = ctx._mp
+        ez, ea = ectx.convert(z), ectx.convert(a)
+    else:
+        ectx, ez, ea = ctx, z, a
+    if _on_ray(ectx, ez, ectx.one):
         raise ValueError("heung: z lies on the cut [1, inf)")
-    if _on_ray(ctx, z, a):
+    if _on_ray(ectx, ez, ea):
         raise ValueError("heung: z lies on the cut {t*a : t >= 1}")
 
     # Computation stays real when every argument is real. The result type is
@@ -342,6 +360,15 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
         maxprec = ctx._default_hyper_maxprec(prec)
     if maxterms is None:
         maxterms = 2*maxprec + 1000
+    if ctx._fixed_precision:
+        # The precision cannot adapt, so the path is evaluated once and the
+        # value is returned unchecked. Overflow and division errors of the
+        # float arithmetic propagate, as in fp.hypsum.
+        r = _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms)
+        if r is None:
+            raise ctx.NoConvergence("heung: a step cannot be resolved in "
+                                    "double precision, use the mp context")
+        return ctx.mpc(r[0]) if cplx else r[0]
     g = INITIAL_GUARD_BITS
     while True:
         wp1 = prec + g
