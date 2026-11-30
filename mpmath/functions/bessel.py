@@ -401,6 +401,8 @@ def hyperu(ctx, a, b, z, *, eliminate=True, eliminate_all=False,
     if not z:
         if ctx.re(b) <= 1:
             return ctx.gammaprod([1-b],[a-b+1])
+        elif ctx.isnpint(a):
+            return ctx.fprod(-b - k for k in range(int(-a)))  # DLMF 13.2.7
         else:
             return ctx.inf + z
     bb = 1+a-b
