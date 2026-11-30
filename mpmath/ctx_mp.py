@@ -708,12 +708,10 @@ maxterms, or set zeroprec."""
             cs = [complex(c) for c in coeffs]
             log2 = math.log2
             lz = abs(complex(z))
-        elif all(ctx.isfinite(c) for c in [z, *coeffs]):
+        else:
             cs = coeffs
             log2 = lambda x: float(ctx.log(x)/ctx.ln2)
             lz = 0
-        else:
-            return []
         lz = log2(lz) if lz else float(ctx.log(abs(z))/ctx.ln2)
 
         def ratio(n):
