@@ -860,8 +860,7 @@ maxterms, or set zeroprec."""
             cancel = -magnitude
             jumps_resolved = True
             if extraprec < max_total_jump:
-                for n in magnitude_check:
-                    n = mag_dict[n]
+                for n in mag_dict.values():
                     if (n is None) or (n < prec):
                         jumps_resolved = False
                         break
