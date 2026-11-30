@@ -2596,6 +2596,9 @@ def test_issue_1142():
     assert spherical_jn(9, 5).ae(-spherical_jn(9, -5))
 
 def test_issue_658():
+    # The reference values in this and in the following tests were
+    # computed by adding the terms of the series one by one with
+    # 400 digits.
     assert hyperu(1, -473.1, 156).ae(0.00158642583521112109)
     # cases from #1219 by @DresdenGman
     mp.dps = 50
