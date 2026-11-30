@@ -857,7 +857,7 @@ maxterms, or set zeroprec."""
             if extraprec < max_total_jump:
                 for n in magnitude_check:
                     n = mag_dict[n]
-                    if (n is None) or (n[0] < prec):
+                    if (n is None) or (n < prec):
                         jumps_resolved = False
                         break
             skipped = 0
@@ -875,14 +875,14 @@ maxterms, or set zeroprec."""
                         hump_mags[n1] = ctx._hypsum_term_mag(p, coeffs, z, n1)
                     if hump_mags[n1] + tol <= 0:
                         continue
-                elif mag_dict[n1+1][0] >= tol:
+                elif mag_dict[n1+1] >= tol:
                     continue
                 else:
                     # The error of the term preceding the hump, relative
                     # to this term, is transferred to the sum of all
                     # the following terms
-                    tmag, smag = mag_dict[n0+1]
-                    need = tmag - min(cancel, smag)
+                    tmag = mag_dict[n0+1]
+                    need = tmag - cancel
                     need += cancel if accurate_small else min(cancel, 0)
                     if need < extraprec-25-5:
                         continue
