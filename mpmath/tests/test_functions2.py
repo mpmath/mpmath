@@ -650,9 +650,11 @@ def test_hyper_u():
     assert hyperu(2,-3,0).ae(0.05)
     assert hyperu(2,-3.5,0).ae(4./99)
     assert hyperu(2,0,0) == 0.5
+    assert hyperu(1,2,0) == inf  # U(1, 2, z) = 1/z diverges as z -> 0+.
     assert hyperu(-5,1,0) == -120
-    assert hyperu(-5,2,0) == inf
+    assert hyperu(-5,2,0) == -720
     assert hyperu(-5,-2,0) == 0
+    assert hyperu(-1, 2**120, 0) == -2**120
     assert hyperu(7,7,3).ae(0.00014681269365593503986)  #exp(3)*upper_gamma(-6,3)
     assert hyperu(2,-3,4).ae(0.011836478100271995559)
     assert hyperu(3,4,5).ae(1./125)
