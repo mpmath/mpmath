@@ -2661,6 +2661,8 @@ def test_hypsum_humps():
                   mpf('1.15e25'))*1e26).ae(-8.07073042909834427)
     mp.dps = 30
     b = mpf('-1e20') - 0.5
+    # sum of the first 3000 terms with 400 digits; the hump near
+    # n = 1e20 is negligible
     assert hyp1f1(1, b, mpf('1e19'),
                   maxterms=200).ae(mpf('0.909090909090909090909579263711495'))
     pytest.raises(NoConvergence, lambda: hyp1f1(1, b, mpf('3e19'),
