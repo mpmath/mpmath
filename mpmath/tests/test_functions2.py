@@ -2654,8 +2654,17 @@ def test_hypsum_humps():
     # the hump is not reached within maxterms
     pytest.raises(NoConvergence, lambda: hyp0f1(-1000.5, 115000, maxterms=20))
     # parameters too large for the machine precision estimate
+    assert (hyper([], [-1000.5, mpf('1e20')],
+                  mpf('1.15e25'))*1e26).ae(-8.07073042909834427)
+    mp.dps = 30
+    b = mpf('-1e20') - 0.5
+    assert hyp1f1(1, b, mpf('1e19'),
+                  maxterms=200).ae(mpf('0.909090909090909090909579263711495'))
+    pytest.raises(NoConvergence, lambda: hyp1f1(1, b, mpf('3e19'),
+                                                maxterms=200))
     mp.dps = 330
     assert (hyp0f1(mpf('-1e310') - 0.5, 1) - 1).ae(mpf('-1e-310'), 1e-15)
+    assert hyp1f1(1, -473.1, inf) == inf
 
 def test_hypsum_directed_rounding():
     mp.rounding = 'f'

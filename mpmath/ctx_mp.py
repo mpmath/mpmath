@@ -689,7 +689,8 @@ maxterms, or set zeroprec."""
         # sorted list of such humps as triples (n0, n1, growth), where
         # growth estimates log2 of the quotient of the n1-th and the
         # n0-th term.
-        if p > q+1 or not z:
+        if p > q+1 or (p == q+1 and not abs(z) < 1) or not z:
+            # No terms, or they do not decrease eventually
             return []
         for i in range(p+q):
             if flags[i] == 'Z':
@@ -699,15 +700,21 @@ maxterms, or set zeroprec."""
                 break
         else:
             return []
-        try:
-            lz = abs(complex(z))
+        # The ratio is evaluated for up to 2*maxterms values of n per
+        # hump, and only its sign and a rough value are needed.  It is
+        # computed with machine floats if z and the parameters are small
+        # enough for that, and with the context arithmetic otherwise.
+        if all(ctx.mag(c) < sys.float_info.mant_dig for c in [z, *coeffs]):
             cs = [complex(c) for c in coeffs]
-        except OverflowError:
-            return []
-        if 0 < lz < math.inf:
-            lz = math.log2(lz)
+            log2 = math.log2
+            lz = abs(complex(z))
+        elif all(ctx.isfinite(c) for c in [z, *coeffs]):
+            cs = coeffs
+            log2 = lambda x: float(ctx.log(x)/ctx.ln2)
+            lz = 0
         else:
-            lz = float(ctx.log(abs(z))/ctx.ln2)
+            return []
+        lz = log2(lz) if lz else float(ctx.log(abs(z))/ctx.ln2)
 
         def ratio(n):
             # log2 of the quotient of the (n+1)-th and the n-th term
@@ -715,7 +722,7 @@ maxterms, or set zeroprec."""
             for i, c in enumerate(cs):
                 d = abs(c+n)
                 if d:
-                    d = math.log2(d)
+                    d = log2(d)
                 else:
                     d = ctx.nint_distance(coeffs[i])[1]
                 if i < p:
@@ -727,10 +734,10 @@ maxterms, or set zeroprec."""
         def edge(n, step):
             # Beyond maxterms steps, locate the end of the growth
             # by bisection: the first m past n (in the direction of
-            # step) with ratio(m) <= 0, clamped to [-1, 2**62]
+            # step) with ratio(m) <= 0, or -1 if there is none
             while True:
-                m = min(max(n + step, -1), 2**62)
-                if not 0 <= m < 2**62 or not ratio(m) > 0:
+                m = max(n + step, -1)
+                if m < 0 or not ratio(m) > 0:
                     break
                 n = m
                 step *= 2
@@ -745,7 +752,7 @@ maxterms, or set zeroprec."""
         humps = set()
         for i in range(p, p+q):
             c = cs[i].real
-            if flags[i] == 'Z' or not -2**53 < c < 0:
+            if flags[i] == 'Z' or not c < 0:
                 continue
             n0 = n1 = round(-c)
             growth = ratio(n0)
