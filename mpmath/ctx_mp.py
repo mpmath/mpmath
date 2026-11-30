@@ -752,7 +752,7 @@ maxterms, or set zeroprec."""
             c = cs[i].real
             if flags[i] == 'Z' or not c < 0:
                 continue
-            n0 = n1 = round(-c)
+            n0 = n1 = int(round(-c))
             growth = ratio(n0)
             if not growth > 0:
                 continue
