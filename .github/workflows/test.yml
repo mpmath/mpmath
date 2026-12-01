@@ -1,6 +1,9 @@
 name: test
 on:
   push:
+    branches:
+      - master
+      - mpmath-1.4.x
   pull_request:
   workflow_dispatch:
   schedule:
