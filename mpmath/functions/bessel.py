@@ -153,15 +153,16 @@ def bessely(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
             return ctx.inf + (n+z)
         else:
             return ctx.ninf + (n+z)
+    # XXX: use hypercomb
     ctx.prec += 10
     if not derivative and not ctx.re(z) and not ctx.im(n):
         # On the imaginary axis Y_n(iy) has one part of the size of I_n(y)
         # and one of the size of K_n(y), so use (DLMF 10.27.11)
         # Y_n(iy) = e^((n+1)pi*i/2) I_n(y) - 2/pi e^(-n*pi*i/2) K_n(y),
         # y > 0, which has no cancellation, and Y_n(-iy) = conj(Y_n(iy)).
-        y = ctx.convert(z).imag  # ctx.im() could round it
+        y = z.imag
         a = y if y > 0 else ctx.fneg(y, exact=True)  # abs() would round y
-        c, s = ctx.cospi_sinpi(n/2)    # exact for integer n, unlike expjpi
+        c, s = ctx.cospi_sinpi(n/2)  # fp.expjpi() isn't exact for integer n
         v = ((ctx.j*c - s)*ctx.besseli(n, a, **kwargs) -
              2/ctx.pi*(c - ctx.j*s)*ctx.besselk(n, a, **kwargs))
         return v if y > 0 else ctx.conj(v)
@@ -196,15 +197,14 @@ def bessely(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
         n += ctx.ldexp(1, -hbits)
     elif d < 0:
         ctx.prec -= d
-    # The working precision can be well above the one the hypercomb
-    # defaults were set for, so scale them up (unless given).
+    # Unless given, let hypercomb() set maxprec and asymp_tol at the working
+    # precision, not at the one kwargs were set up with above.
     if maxprec is None:
-        kwargs['maxprec'] = max(kwargs['maxprec'],
-                                ctx._default_hyper_maxprec(ctx.prec))
+        del kwargs['maxprec']
     if asymp_tol is None:
-        kwargs['asymp_tol'] = ctx.eps/4
+        del kwargs['asymp_tol']
     # TODO: avoid cancellation for imaginary arguments when derivative != 0
-    # (see #734) or the order is complex.
+    # (see issue 734) or n is complex.
     cos, sin = ctx.cospi_sinpi(n)
     return (ctx.besselj(n,z,derivative,**kwargs)*cos - \
         ctx.besselj(-n,z,derivative,**kwargs))/sin
