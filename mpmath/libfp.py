@@ -8,6 +8,7 @@ real or complex arguments.
 import operator
 import math
 import cmath
+from numbers import Complex, Real
 
 # Irrational (?) constants
 pi = math.pi
@@ -15,32 +16,40 @@ euler = 0.57721566490153286061
 
 logpi = 1.1447298858494001741
 
-def _mathfun_real(f_real, f_complex):
-    def f(x, **kwargs):
-        try:
-            x = float(x)
-            return f_real(x)
-        except (TypeError, ValueError):
-            x = complex(x)
-            return f_complex(x)
-    f.__name__ = f_real.__name__
-    return f
+def _convert(x):
+    """Convert to a builtin number without discarding complex components."""
+    if type(x) in (float, complex):
+        return x
+    if isinstance(x, (int, float)):
+        return float(x)
+    # Test the numeric ABCs before calling float. This prevents lossy
+    # __float__ implementations from discarding complex-domain information.
+    if isinstance(x, Complex) and not isinstance(x, Real):
+        return complex(x)
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return complex(x)
 
-def _mathfun(f_real, f_complex):
+def _mathfun_real(f_real, f_complex):
     def f(x, **kwargs):
         if type(x) is complex:
             return f_complex(x)
         try:
-            return f_real(float(x))
+            return f_real(x if type(x) is float or type(x) is int else _convert(x))
         except (TypeError, ValueError):
             return f_complex(complex(x))
     f.__name__ = f_real.__name__
     return f
 
+def _mathfun(f_real, f_complex):
+    return _mathfun_real(f_real, f_complex)
+
 def _mathfun_n(f_real, f_complex):
     def f(*args, **kwargs):
+        values = tuple(_convert(x) for x in args)
         try:
-            return f_real(*(float(x) for x in args))
+            return f_real(*values)
         except (TypeError, ValueError):
             return f_complex(*(complex(x) for x in args))
     f.__name__ = f_real.__name__
@@ -97,9 +106,10 @@ cos_sin = _mathfun_real(lambda x: (math.cos(x), math.sin(x)),
 cbrt = _mathfun(lambda x: x**(1./3), lambda z: z**(1./3))
 
 def nthroot(x, n):
+    value = _convert(x)
     r = 1./n
     try:
-        return float(x) ** r
+        return float(value) ** r
     except (ValueError, TypeError):
         return complex(x) ** r
 
@@ -206,11 +216,7 @@ def factorial(x):
 
 # XXX: broken for negatives
 def loggamma(x):
-    if type(x) not in (float, complex):
-        try:
-            x = float(x)
-        except (ValueError, TypeError):
-            x = complex(x)
+    x = _convert(x)
     # Reflection formula
     # http://functions.wolfram.com/GammaBetaErf/LogGamma/16/01/01/0003/
     if x.real < 0.0:
@@ -406,12 +412,8 @@ def ei_taylor(z, _e1=False):
     return s
 
 def ei(z, _e1=False):
-    try:
-        z = float(z)
-        typez = float
-    except (TypeError, ValueError):
-        z = complex(z)
-        typez = complex
+    z = _convert(z)
+    typez = type(z)
     if not z:
         return -INF
     absz = abs(z)
@@ -441,12 +443,8 @@ def ei(z, _e1=False):
     return ref
 
 def e1(z):
-    try:
-        z = float(z)
-        typez = float
-    except (TypeError, ValueError):
-        z = complex(z)
-        typez = complex
+    z = _convert(z)
+    typez = type(z)
     # hack to get consistent signs if the imaginary part if 0
     # and signed
     if typez is complex and not z.imag:
@@ -496,7 +494,11 @@ def zeta(s, **kwargs):
     """
     if not isinstance(s, (float, int)):
         try:
-            s = float(s)
+            s = _convert(s)
+            if type(s) is complex:
+                if not s.imag:
+                    return complex(zeta(s.real))
+                raise NotImplementedError
         except (ValueError, TypeError):
             try:
                 s = complex(s)

@@ -21,9 +21,105 @@ for test in cases.splitlines():
 
 """
 
+import math
+import warnings
+
 import pytest
 
 from mpmath import fp
+
+
+@pytest.mark.parametrize('dtype', ['complex64', 'complex128', 'clongdouble'])
+@pytest.mark.parametrize('z', [2+3j, 2+0j, complex(-2, -0.0)])
+@pytest.mark.parametrize('name', [
+    'convert', 'exp', 'sin', 'sqrt', 'power', 'ln', 'gamma', 'rgamma',
+    'factorial', 'floor', 'ceil', 'sinpi', 'cospi', 'cbrt', 'root',
+    'loggamma', 'digamma', 'ei', 'e1', 'zeta', 'erf', 'polylog',
+    'besselj', 'lambertw',
+])
+def test_issue_1257(dtype, z, name):
+    np = pytest.importorskip('numpy')
+    complex_warning = getattr(np, 'exceptions', np).ComplexWarning
+    x = getattr(np, dtype)(z)
+    f = getattr(fp, name)
+    if name in ('power', 'root'):
+        call = lambda v: f(v, 3)
+    elif name == 'polylog':
+        call = lambda v: f(2, v)
+    elif name == 'besselj':
+        call = lambda v: f(1, v)
+    elif name == 'zeta':
+        call = lambda v: f(v, 0.5)
+    else:
+        call = f
+    # Some negative integral arguments are poles for both input types.
+    try:
+        expected = call(complex(x))
+    except (ValueError, ZeroDivisionError) as exc:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always', complex_warning)
+            with pytest.raises(type(exc)):
+                call(x)
+        assert not any(issubclass(w.category, complex_warning)
+                       for w in caught)
+        return
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always', complex_warning)
+        actual = call(x)
+    assert not any(issubclass(w.category, complex_warning)
+                   for w in caught)
+    assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12)
+    if name == 'convert':
+        assert type(actual) is complex
+        assert math.copysign(1, actual.imag) == math.copysign(1, z.imag)
+
+
+def test_fp_conversion_protocols():
+    from decimal import Decimal
+    from fractions import Fraction
+
+    class FloatOnly:
+        def __float__(self):
+            return 2.0
+
+    class ComplexOnly:
+        def __complex__(self):
+            return 2+3j
+
+    class ComplexSubclass(complex):
+        pass
+
+    class DualProtocol:
+        def __float__(self):
+            return -2.0
+
+        def __complex__(self):
+            return 2+3j
+
+    for x in [2, True, 2.0, '2', Decimal(2), Fraction(2), FloatOnly()]:
+        assert type(fp.convert(x)) is float
+        assert fp.convert(x) == float(x)
+        assert fp.exp(x) == pytest.approx(fp.exp(float(x)))
+    for x in [2+3j, '2+3j', ComplexOnly(), ComplexSubclass(2, 3)]:
+        assert type(fp.convert(x)) is complex
+        assert fp.convert(x) == 2+3j
+        assert fp.exp(x) == pytest.approx(fp.exp(2+3j))
+    for x in [object(), None, 'not a number']:
+        with pytest.raises((TypeError, ValueError)):
+            fp.convert(x)
+    # Keep the original complex protocol on fallback from a real-domain error.
+    assert fp.sqrt(DualProtocol()) == pytest.approx(fp.sqrt(2+3j))
+    assert fp.ln(DualProtocol()) == pytest.approx(fp.ln(2+3j))
+
+
+@pytest.mark.parametrize('dtype', ['float32', 'float64', 'longdouble', 'int64'])
+def test_fp_numpy_real_conversion(dtype):
+    np = pytest.importorskip('numpy')
+    x = getattr(np, dtype)(2)
+    assert type(fp.convert(x)) is float
+    assert fp.convert(x) == 2.0
+    assert fp.exp(x) == pytest.approx(fp.exp(2.0))
+    assert fp.power(x, 3) == 8.0
 
 
 def ae(x, y, tol=1e-12):
