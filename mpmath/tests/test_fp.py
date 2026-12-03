@@ -122,6 +122,114 @@ def test_fp_numpy_real_conversion(dtype):
     assert fp.power(x, 3) == 8.0
 
 
+def test_fp_conversion_after_abc_registration():
+    from numbers import Complex, Real
+
+    class Convertible:
+        def __float__(self):
+            return 2.0
+
+        def __complex__(self):
+            return 2+3j
+
+    x = Convertible()
+    # Warm the classification, then change it through the public ABC API.
+    assert fp.convert(x) == 2.0
+    Complex.register(Convertible)
+    assert fp.convert(x) == 2+3j
+    Real.register(Convertible)
+    assert fp.convert(x) == 2.0
+
+
+def test_fp_convert_method_binding():
+    from mpmath.ctx_fp import FPContext
+
+    assert fp.convert(x='2+3j') == 2+3j
+    assert FPContext.convert(fp, '2+3j') == 2+3j
+    assert FPContext.convert(ctx=fp, x=2) == 2.0
+    assert type(FPContext.convert(ctx=fp, x=2)) is float
+
+
+@pytest.mark.parametrize('name', ['exp', 'sqrt', 'gamma', 'ln'])
+def test_fp_complex_conversion_once(name):
+    class ChangingComplex:
+        calls = 0
+
+        def __complex__(self):
+            self.calls += 1
+            return complex(2, 3*self.calls)
+
+    x = ChangingComplex()
+    f = getattr(fp, name)
+    # Re-reading the input would produce a different numerical argument.
+    assert f(x) == pytest.approx(f(2+3j))
+    assert x.calls == 1
+
+
+@pytest.mark.parametrize('base', [int, float])
+@pytest.mark.parametrize('error', [TypeError, ValueError])
+def test_fp_real_subclass_conversion_fallback(base, error):
+    class Number(base):
+        def __float__(self):
+            raise error('not convertible to float')
+
+        def __complex__(self):
+            return 2+3j
+
+    x = Number(2)
+    assert fp.convert(x) == 2+3j
+    assert fp.exp(x) == pytest.approx(fp.exp(2+3j))
+    assert fp.sqrt(x) == pytest.approx(fp.sqrt(2+3j))
+
+
+def test_fp_conversion_numeric_proxy():
+    class Proxy:
+        reported_type = complex
+
+        @property
+        def __class__(self):
+            return self.reported_type
+
+        def __float__(self):
+            return 2.0
+
+        def __complex__(self):
+            return 2+3j
+
+    x = Proxy()
+    assert fp.convert(x) == 2+3j
+    assert fp.exp(x) == pytest.approx(fp.exp(2+3j))
+    x.reported_type = float
+    assert type(fp.convert(x)) is float
+    assert fp.convert(x) == 2.0
+    x.reported_type = complex
+    assert fp.convert(x) == 2+3j
+
+    class HiddenClass:
+        @property
+        def __class__(self):
+            raise AttributeError('hidden class')
+
+        def __float__(self):
+            return 2.0
+
+    with pytest.raises(AttributeError, match='hidden class'):
+        fp.convert(HiddenClass())
+
+
+@pytest.mark.parametrize('error', [RuntimeError, OverflowError])
+def test_fp_conversion_propagates_custom_errors(error):
+    class Convertible:
+        def __float__(self):
+            raise error('conversion failed')
+
+        def __complex__(self):
+            return 2+3j
+
+    with pytest.raises(error, match='conversion failed'):
+        fp.convert(Convertible())
+
+
 def ae(x, y, tol=1e-12):
     if x == y:
         return True
