@@ -1831,3 +1831,17 @@ def test_issue_493():
     assert ae(fp.beta(1100, 1), 1/1100)
     assert ae(fp.binomial(5, 2), 10.0)
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
+
+def test_issue_1256():
+    # Hurwitz zeta for Re(s) < 0 and non-integer a: the Euler-Maclaurin sum
+    # cancels almost completely, which the fp context can't compensate for.
+    assert ae(fp.zeta(-12.5, 0.25), 0.04057493749208212495925367)
+    assert ae(fp.zeta(-10+3j, 0.25),
+              (0.004554111903560989282824215 + 0.4395466672327610115422369j))
+    assert ae(fp.zeta(-20+5j, 0.25),
+              (56270.45971549258627926947 + 18726.51379556835359694226j))
+    assert ae(fp.zeta(-30-30j, 0.25),
+              (-1.761558593418996623644156e22 - 2.652648501637549002155168e22j))
+    assert ae(fp.zeta(-3.5, 1/3), 0.001317184688544180705331079)
+    assert ae(fp.zeta(-12.5, 0.25, 1), 0.03421546662115389473857049)
+    assert type(fp.zeta(-12.5, 0.25)) is float
