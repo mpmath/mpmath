@@ -606,11 +606,13 @@ class MPContext(BaseMPContext, StandardBaseContext):
     def _convert_fallback(ctx, x, strings):
         if strings and isinstance(x, str):
             match = get_complex.match(x.replace(' ', ''))
-            if match:
+            if match and match.group('im'):
                 re = match.group('re')
                 if not re:
                     re = 0
                 im = match.group('im').rstrip('jiJI*')
+                if im in ('', '+', '-'):
+                    im += '1'
                 return ctx.mpc(ctx.convert(re), ctx.convert(im))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
