@@ -220,6 +220,8 @@ def test_conversion_methods():
     assert x.__rtruediv__(a) is NotImplemented
     assert x.__mod__(a) is NotImplemented
     assert x.__rmod__(a) is NotImplemented
+    assert x.__rfloordiv__(a) is NotImplemented
+    assert x.__rdivmod__(a) is NotImplemented
     assert x.__pow__(a) is NotImplemented
     assert x.__rpow__(a) is NotImplemented
     assert z.__add__(a) is NotImplemented
