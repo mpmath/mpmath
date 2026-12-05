@@ -3,7 +3,6 @@ Released TBD
 
 Features:
 
-* Support int // mpf and divmod(int, mpf), see #1264 (prathameshfuke)
 * Support special numbers in mpf_frexp() like math.frexp(),
   see #1081 (Sergey B Kirpichev)
 * Add ModAB rootfinding algorithm, see #1093 (Ayush Baranwal)

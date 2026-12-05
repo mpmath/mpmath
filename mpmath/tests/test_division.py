@@ -133,7 +133,7 @@ def test_mod():
     assert mpf('1.23e-1000000000') % 1 == mpf('1.23e-1000000000')
     # test __rmod__
     assert 3 % mpf('1.75') == 1.25
-    # test __rfloordiv__ and __rdivmod__, see #1264
+    # test __rfloordiv__ and __rdivmod__, see issue 1264
     assert 7 // mpf(2) == 3
     assert 7.5 // mpf(2) == 3
     assert divmod(7, mpf(2)) == (3, 1)
