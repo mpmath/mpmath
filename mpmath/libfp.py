@@ -8,41 +8,83 @@ real or complex arguments.
 import operator
 import math
 import cmath
+from abc import get_cache_token
+from functools import lru_cache
+from numbers import Complex, Real
 
 # Irrational (?) constants
 pi = math.pi
 euler = 0.57721566490153286061
 
 logpi = 1.1447298858494001741
+_real_types = (int, float)
+
+@lru_cache(maxsize=128)
+def _is_complex_type(cls, token):
+    # Include the ABC token so later virtual subclass registrations invalidate
+    # cached classifications. Bound the cache to avoid retaining every type.
+    return issubclass(cls, Complex) and not issubclass(cls, Real)
+
+def convert(ctx, x):
+    """Shared conversion, also bound directly as FPContext.convert.
+
+    libfp callers pass None for the unused context argument.
+    """
+    cls = type(x)
+    if cls is float or cls is complex:
+        return x
+    if cls is int:
+        return float(x)
+    if isinstance(x, _real_types):
+        is_complex = False
+    # Test the numeric ABCs before calling float. This prevents lossy
+    # __float__ implementations from discarding complex-domain information.
+    # Proxies may report a per-instance __class__. Preserve isinstance's
+    # semantics for them rather than caching only their concrete type.
+    elif x.__class__ is cls:
+        is_complex = _is_complex_type(cls, get_cache_token())
+    else:
+        is_complex = isinstance(x, Complex) and not isinstance(x, Real)
+    if is_complex:
+        return complex(x)
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return complex(x)
 
 def _mathfun_real(f_real, f_complex):
     def f(x, **kwargs):
-        try:
-            x = float(x)
-            return f_real(x)
-        except (TypeError, ValueError):
-            x = complex(x)
+        cls = type(x)
+        if cls is complex:
             return f_complex(x)
-    f.__name__ = f_real.__name__
-    return f
-
-def _mathfun(f_real, f_complex):
-    def f(x, **kwargs):
-        if type(x) is complex:
-            return f_complex(x)
+        if cls is float or cls is int:
+            value = x
+        else:
+            value = convert(None, x)
+            if type(value) is complex:
+                # Use the normalized value without reading the input again.
+                return f_complex(value)
         try:
-            return f_real(float(x))
+            return f_real(value)
         except (TypeError, ValueError):
             return f_complex(complex(x))
     f.__name__ = f_real.__name__
     return f
 
+def _mathfun(f_real, f_complex):
+    return _mathfun_real(f_real, f_complex)
+
 def _mathfun_n(f_real, f_complex):
     def f(*args, **kwargs):
+        values = [x if type(x) is float else convert(None, x) for x in args]
         try:
-            return f_real(*(float(x) for x in args))
+            return f_real(*values)
         except (TypeError, ValueError):
-            return f_complex(*(complex(x) for x in args))
+            # Keep the original complex protocol for real-domain fallbacks.
+            return f_complex(*[
+                value if type(value) is complex else complex(arg)
+                for arg, value in zip(args, values)
+            ])
     f.__name__ = f_real.__name__
     return f
 
@@ -97,9 +139,10 @@ cos_sin = _mathfun_real(lambda x: (math.cos(x), math.sin(x)),
 cbrt = _mathfun(lambda x: x**(1./3), lambda z: z**(1./3))
 
 def nthroot(x, n):
+    value = convert(None, x)
     r = 1./n
     try:
-        return float(x) ** r
+        return float(value) ** r
     except (ValueError, TypeError):
         return complex(x) ** r
 
@@ -206,11 +249,7 @@ def factorial(x):
 
 # XXX: broken for negatives
 def loggamma(x):
-    if type(x) not in (float, complex):
-        try:
-            x = float(x)
-        except (ValueError, TypeError):
-            x = complex(x)
+    x = convert(None, x)
     # Reflection formula
     # http://functions.wolfram.com/GammaBetaErf/LogGamma/16/01/01/0003/
     if x.real < 0.0:
@@ -406,12 +445,8 @@ def ei_taylor(z, _e1=False):
     return s
 
 def ei(z, _e1=False):
-    try:
-        z = float(z)
-        typez = float
-    except (TypeError, ValueError):
-        z = complex(z)
-        typez = complex
+    z = convert(None, z)
+    typez = type(z)
     if not z:
         return -INF
     absz = abs(z)
@@ -441,12 +476,8 @@ def ei(z, _e1=False):
     return ref
 
 def e1(z):
-    try:
-        z = float(z)
-        typez = float
-    except (TypeError, ValueError):
-        z = complex(z)
-        typez = complex
+    z = convert(None, z)
+    typez = type(z)
     # hack to get consistent signs if the imaginary part if 0
     # and signed
     if typez is complex and not z.imag:
@@ -496,7 +527,11 @@ def zeta(s, **kwargs):
     """
     if not isinstance(s, (float, int)):
         try:
-            s = float(s)
+            s = convert(None, s)
+            if type(s) is complex:
+                if not s.imag:
+                    return complex(zeta(s.real))
+                raise NotImplementedError
         except (ValueError, TypeError):
             try:
                 s = complex(s)
