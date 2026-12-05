@@ -113,7 +113,7 @@ def ncdf(ctx, x, mu=0, sigma=1):
         # b by about 2*b**2, so compute b with extra precision.  b must
         # be formed inside the block, as negation rounds to ctx.prec.
         m = ctx.mag(a)
-        if m > 0 and not ctx.isinf(a) and hasattr(ctx, 'extraprec'):
+        if m > 0 and not ctx.isinf(a) and not ctx._fixed_precision:
             with ctx.extraprec(2*m):
                 b = (mu-x)/(sigma*ctx.sqrt(2))
         else:
