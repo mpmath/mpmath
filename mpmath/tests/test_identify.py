@@ -31,5 +31,10 @@ def test_identify():
     assert '-(sqrt((8/9)))' in identify(-sqrt(8)/3, full=True)
     assert identify(pi+1, {'a':+pi}) == '(1 + 1*a)'
 
+def test_identify_degenerate_quadratic():
+    # issue #236: a spurious relation (t - 1)**2 = 0 used to give
+    # '1/log(((2-sqrt(0))/2))', i.e. 1/log(1)
+    assert all('sqrt(0)' not in s for s in identify(e**e**e, full=True))
+
 def test_findpoly_deprecated():
     assert findpoly(1+sqrt(2), 2, asc=False) == [1, -2, -1]
