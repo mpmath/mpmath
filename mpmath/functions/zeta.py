@@ -634,6 +634,12 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
                 print("Cancellation:", cancellation, "bits")
             if cancellation < extraprec:
                 return total
+            elif ctx._fixed_precision:
+                # The working precision can't be raised to absorb the
+                # cancellation (for negative s the direct sum and the tail
+                # cancel almost completely), so evaluate in the mp context.
+                with ctx._mp.workprec(prec):
+                    return ctx.convert(ctx._mp.zeta(s, a, d))
             else:
                 extraprec = max(2*extraprec, min(cancellation + 5, 100*prec))
                 if extraprec > maxprec:
