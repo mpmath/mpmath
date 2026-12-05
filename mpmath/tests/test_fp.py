@@ -1831,3 +1831,15 @@ def test_issue_493():
     assert ae(fp.beta(1100, 1), 1/1100)
     assert ae(fp.binomial(5, 2), 10.0)
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
+
+def test_fp_bernpoly_eulerpoly_cancellation():
+    # The terms cancel far beyond double precision; sum_accurately() can't
+    # retry at a higher precision in the fp context.
+    assert ae(fp.bernpoly(79, 1.5), 2.613890735667567452593651e-22)
+    assert ae(fp.bernpoly(30, 0.25), -0.5602658472769993094197962)
+    assert ae(fp.bernpoly(200, 5.5), 3.647077264519135436213831e+215)
+    assert ae(fp.eulerpoly(79, 1.5), 3.308722450212110699485635e-24)
+    assert ae(fp.eulerpoly(40, 0.7), 1.092742724447700712104477e+28)
+    assert type(fp.bernpoly(79, 1.5)) is float
+    # zeta() at negative integers uses bernpoly()
+    assert ae(fp.zeta(-29, 0.25), 0.01867552824256664364732654)
