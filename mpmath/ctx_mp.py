@@ -610,7 +610,14 @@ class MPContext(BaseMPContext, StandardBaseContext):
                 re = match.group('re')
                 if not re:
                     re = 0
-                im = match.group('im').rstrip('jiJI*')
+                im = match.group('im')
+                if im is None:
+                    raise TypeError("cannot create mpf from " + repr(x))
+                im = im.rstrip('jiJI*')
+                if im in ('', '+'):
+                    im = 1
+                elif im == '-':
+                    im = -1
                 return ctx.mpc(ctx.convert(re), ctx.convert(im))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_

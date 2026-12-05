@@ -139,6 +139,20 @@ def test_str_bugs():
     assert str(mpf('1e600')) == '1.0e+600'
     assert str(mpf('1e10000')) == '1.0e+10000'
 
+def test_imaginary_unit_string():
+    # a bare imaginary unit has an implied coefficient of 1, as in complex()
+    assert mpc('j') == 1j
+    assert mpc('+j') == 1j
+    assert mpc('-j') == -1j
+    assert mpc('1+j') == 1+1j
+    assert mpc('1-j') == 1-1j
+
+def test_invalid_string():
+    # strings that match the complex regex with neither part present should
+    # raise TypeError like other unparseable strings, not AttributeError
+    for s in ['', '-', '+', '(1', 'e5', '()', ')']:
+        pytest.raises(TypeError, lambda s=s: mpc(s))
+
 def test_str_prec0():
     assert to_str(from_float(1.234), 0) == '.0e+0'
     assert to_str(from_float(1e-15), 0) == '.0e-15'
