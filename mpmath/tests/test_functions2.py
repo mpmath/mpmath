@@ -1216,6 +1216,11 @@ def test_pdf():
     assert ncdf(10) == 1
     # Verify that this is computed accurately
     assert (ncdf(-10)*10**24).ae(7.619853024160526)
+    # Deep tail: rounding error in (x-mu)/sigma used to be amplified
+    for x, mu, sigma in [(-10**5, 0, 1), (-10**7, 0, 1), (-10**7, 1, 3)]:
+        with mp.workdps(60):
+            ref = ncdf(x, mu, sigma)
+        assert abs(ncdf(x, mu, sigma)/ref - 1) < 1e-14
 
 def test_lambertw():
     assert lambertw(0) == 0
