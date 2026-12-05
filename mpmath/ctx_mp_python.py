@@ -349,6 +349,18 @@ class _mpf(mpnumeric):
         mod = self % other
         return (self - mod) / other, mod
 
+    def __rfloordiv__(self, other):
+        other = self.mpf_convert_lhs(other)
+        if other is NotImplemented:
+            return other
+        return other // self
+
+    def __rdivmod__(self, other):
+        other = self.mpf_convert_lhs(other)
+        if other is NotImplemented:
+            return other
+        return divmod(other, self)
+
     def __pow__(self, other):
         mpf, new, (prec, rounding) = self._ctxdata
         ctx = mpf.context
