@@ -32,7 +32,7 @@ def test_identify():
     assert identify(pi+1, {'a':+pi}) == '(1 + 1*a)'
 
 def test_issue_236():
-    # issue #236: a spurious relation (t - 1)**2 = 0 used to give
+    # a spurious relation (t - 1)**2 = 0 used to give
     # '1/log(((2-sqrt(0))/2))', i.e. 1/log(1)
     assert all('sqrt(0)' not in s for s in identify(e**e**e, full=True))
 
