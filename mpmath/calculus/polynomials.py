@@ -159,13 +159,15 @@ def polyroots(ctx, coeffs, maxsteps=50, cleanup=True, extraprec=10,
     1. [Wikipedia]_ https://en.wikipedia.org/wiki/Durand-Kerner_method
 
     """
-    if len(coeffs) <= 1:
-        if not coeffs or not coeffs[0]:
-            raise ValueError("Input to polyroots must not be the zero polynomial")
+    coeffs = list(coeffs) if asc else coeffs[::-1]
+    # Ignore zero coefficients of the highest degree terms
+    while coeffs and not coeffs[-1]:
+        coeffs.pop()
+    if not coeffs:
+        raise ValueError("Input to polyroots must not be the zero polynomial")
+    if len(coeffs) == 1:
         # Constant polynomial with no roots
         return []
-    if not asc:
-        coeffs = coeffs[::-1]
 
     orig = ctx.prec
     tol = +ctx.eps

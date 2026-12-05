@@ -57,6 +57,15 @@ def test_polyroots():
     assert p.ae(-1 - sqrt(2)*j)
     assert q.ae(-1 + sqrt(2)*j)
 
+def test_issue_1259():
+    # zero coefficients of the highest degree terms are ignored
+    assert polyroots([1, 0, 0]) == []
+    assert polyroots([0, 1, 0, 0], asc=False) == [0, 0]
+    pytest.raises(ValueError, lambda: polyroots([0, 0]))
+    p, q = polyroots([3, 2, 1, 0])
+    assert p.ae(-1 - sqrt(2)*j)
+    assert q.ae(-1 + sqrt(2)*j)
+
 def test_polyroots_legendre():
     n = 64
     coeffs = [916312070471295267, 0, -1905929106580294155360, 0,

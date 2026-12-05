@@ -42,6 +42,8 @@ Compatibility:
 
 Bug fixes:
 
+* Ignore zero coefficients of the highest degree terms in polyroots()
+  instead of raising ZeroDivisionError, see #1259 (prathameshfuke)
 * Fix test_hexadecimal_with_libc_bulk(), see #1049 (Doug Torrance)
 * Keep available deprecated aliases for mpc/mpf_log() (Sergey B Kirpichev)
 * Use version_file option of setuptools-scm to keep version info, see #1048
