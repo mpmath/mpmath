@@ -246,8 +246,7 @@ def test_mpmathify():
     assert mpmathify('2+3*I') == mpc(2, 3)
     assert mpmathify('2+3I') == mpc(2, 3)
     assert mpmathify('2/3 + 4/5j') == mpc(2/3, 4/5)
-
-def test_issue_1262():
+    # see issue 1262
     assert mpmathify('j') == mpc(0, 1)
     assert mpmathify('-j') == mpc(0, -1)
     assert mpmathify('1-j') == mpc(1, -1)
