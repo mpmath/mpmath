@@ -28,7 +28,7 @@ from .libmp.libmpf import mpf_rand
 get_complex = re.compile(r"""
     \(?
     (?P<re>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+))??
-    (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])?
+    (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])
     \)?$
 """, re.VERBOSE | re.IGNORECASE)
 
@@ -606,7 +606,7 @@ class MPContext(BaseMPContext, StandardBaseContext):
     def _convert_fallback(ctx, x, strings):
         if strings and isinstance(x, str):
             match = get_complex.match(x.replace(' ', ''))
-            if match and match.group('im'):
+            if match:
                 re = match.group('re')
                 if not re:
                     re = 0
