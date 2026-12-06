@@ -115,11 +115,7 @@ class FPContext(StandardBaseContext):
     mpf = float
     mpc = complex
 
-    def convert(ctx, x):
-        try:
-            return float(x)
-        except:
-            return complex(x)
+    convert = libfp.convert
 
     power = staticmethod(libfp.pow)
     sqrt = staticmethod(libfp.sqrt)
