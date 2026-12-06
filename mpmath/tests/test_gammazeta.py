@@ -374,6 +374,9 @@ def test_polygamma():
     assert psi0(inf) == inf
     assert psi1(inf) == 0
     assert psi(2,inf) == 0
+    pytest.raises(ValueError, lambda: psi(1, 0))
+    pytest.raises(ValueError, lambda: psi(1, -74))
+    pytest.raises(ValueError, lambda: psi(2, mpc(-3, 0)))
     assert psi1(pi).ae(0.37424376965420049)
     assert psi1(-pi).ae(53.030438740085385)
     assert psi1(pi+j).ae(0.32935710377142464 - 0.12222163911221135j)
