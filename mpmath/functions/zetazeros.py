@@ -514,11 +514,19 @@ def nzeros(ctx, t):
         >>> zetazero(1500000002)
         (0.5 + 545439823.325697j)
 
+    The first zero is also counted correctly at higher precision::
+
+        >>> with mp.workdps(30):
+        ...     z = zetazero(1).imag
+        ...     nzeros(z - mp.mpf('1e-20')), nzeros(z + mp.mpf('1e-20'))
+        (0, 1)
+
     This confirms the data given by J. van de Lune,
     H. J. J. te Riele and D. T. Winter in 1986.
     """
-    if t < 14.1347251417347:
-        return 0
+    if t < 17:
+        # the first zero is the only one below the first Gram point
+        return int(t >= ctx.zetazero(1).imag)
     x = gram_index(ctx, t)
     k = int(ctx.floor(x))
     wpinitial = ctx.prec
