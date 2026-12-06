@@ -281,6 +281,27 @@ def primezeta(ctx, s):
                 yield t
     return ctx.sum_accurately(terms)
 
+def _fp_sum_without_cancellation(ctx, terms):
+    """
+    Sum the terms in a fixed-precision context, where sum_accurately()
+    can't raise the precision to absorb cancellation.  Returns None if
+    the terms cancel by 10 bits or more (e.g. bernpoly(79, 1.5) ~ 2.6e-22
+    has terms of size 1e40), so that the caller can use the mp context.
+    """
+    s = ctx.zero
+    largest = 0
+    tiny = ctx.ldexp(1, -ctx.prec)
+    for term in terms():
+        s += term
+        a = abs(term)
+        if a > largest:
+            largest = a
+        elif a < tiny*abs(s):
+            break
+    if s and largest < 1024*abs(s):
+        return s
+    return None
+
 # TODO: for bernpoly and eulerpoly, ensure that all exact zeros are covered
 
 @defun_wrapped
@@ -314,7 +335,7 @@ def bernpoly(ctx, n, z):
                 if not k & 1:
                     yield t*ctx.bernoulli(k)
                 k += 1
-        return ctx.sum_accurately(terms) * z**n
+        factor = z**n
     else:
         def terms():
             yield ctx.bernoulli(n)
@@ -330,7 +351,14 @@ def bernpoly(ctx, n, z):
             yield -t/2
             t = t/n*z
             yield t
-        return ctx.sum_accurately(terms)
+        factor = 1
+    if ctx._fixed_precision:
+        s = _fp_sum_without_cancellation(ctx, terms)
+        if s is not None:
+            return s * factor
+        with ctx._mp.workprec(ctx.prec):
+            return ctx.convert(ctx._mp.bernpoly(n, z))
+    return ctx.sum_accurately(terms) * factor
 
 @defun_wrapped
 def eulerpoly(ctx, n, z):
@@ -371,6 +399,12 @@ def eulerpoly(ctx, n, z):
             if k >= n:
                 break
         yield -(2-w)*t/2
+    if ctx._fixed_precision:
+        s = _fp_sum_without_cancellation(ctx, terms)
+        if s is not None:
+            return s / m
+        with ctx._mp.workprec(ctx.prec):
+            return ctx.convert(ctx._mp.eulerpoly(n, z))
     return ctx.sum_accurately(terms) / m
 
 @defun
