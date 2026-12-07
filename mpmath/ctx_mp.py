@@ -1330,6 +1330,12 @@ maxterms, or set zeroprec."""
             raise NotImplementedError
         a = int(a)
         prec = ctx._prec
+        # mpc_zetasum adds the terms in fixed point with resolution
+        # 2**-prec.  For a >= 1 and Re(s) > 0 the terms are bounded by
+        # a**-Re(s), so add the bits needed to keep the relative accuracy.
+        re_s = ctx.re(s)
+        if a >= 1 and re_s > 0:
+            prec += int(ctx.ceil(re_s * a.bit_length()))
         xs, ys = libmp.gammazeta.mpc_zetasum(s._mpc_, a, n, derivatives, reflect, prec)
         xs = [ctx.make_mpc(x) for x in xs]
         ys = [ctx.make_mpc(y) for y in ys]
