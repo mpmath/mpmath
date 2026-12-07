@@ -813,6 +813,8 @@ def mpc_psi(m, z, prec, rnd=round_down):
             return (fzero, fzero)
         if re == fnan:
             return (fnan, fnan)
+    if im == fzero and (re == fzero or (man and sign and exp >= 0)):
+        raise ValueError("polygamma pole")
     # Recurrence
     w = to_int(re)
     n = int(0.4*wp + 4*m)
