@@ -355,6 +355,17 @@ def test_issue_1240():
         ref = extraprec(600)(zeta)(s, a)
         assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
 
+def test_polygamma_issue518():
+    # psi(m, z) has poles at z = 0, -1, -2, ... for every order m
+    for m, z in [(0, 0), (1, 0), (1, -74), (2, -3+0j)]:
+        pytest.raises(ValueError, lambda: psi(m, z))
+    # values close to the poles: fp.psi agrees with mp.psi
+    for z, v in [(-28.3, 15.044694967630006),
+                 (-28.4, 10.876967636294758),
+                 (-74.1, 103.3424344852568)]:
+        assert mp.psi(1, z).ae(v)
+        assert fp.psi(1, z) == pytest.approx(v, rel=1e-12)
+
 def test_polygamma():
     psi0 = lambda z: psi(0,z)
     psi1 = lambda z: psi(1,z)
@@ -374,9 +385,6 @@ def test_polygamma():
     assert psi0(inf) == inf
     assert psi1(inf) == 0
     assert psi(2,inf) == 0
-    pytest.raises(ValueError, lambda: psi(1, 0))
-    pytest.raises(ValueError, lambda: psi(1, -74))
-    pytest.raises(ValueError, lambda: psi(2, -3+0j))
     assert psi1(pi).ae(0.37424376965420049)
     assert psi1(-pi).ae(53.030438740085385)
     assert psi1(pi+j).ae(0.32935710377142464 - 0.12222163911221135j)
