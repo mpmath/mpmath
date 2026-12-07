@@ -517,13 +517,16 @@ def nzeros(ctx, t):
     This confirms the data given by J. van de Lune,
     H. J. J. te Riele and D. T. Winter in 1986.
     """
-    if t < 14.1347251417347:
-        return 0
+    if t < 17:
+        # the first zero is the only one below the first Gram point
+        return int(t >= ctx.zetazero(1).imag)
     x = gram_index(ctx, t)
     k = int(ctx.floor(x))
     wpinitial = ctx.prec
     wpz, fp_tolerance = comp_fp_tolerance(ctx, k)
-    ctx.prec = wpz
+    # never work below the caller's precision: near a zero the sign of
+    # siegelz(t) is only resolved when t is evaluated at its own precision
+    ctx.prec = max(wpz, wpinitial)
     a = ctx.siegelz(t)
     if k == -1 and a < 0:
         return 0
