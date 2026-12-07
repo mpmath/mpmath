@@ -36,7 +36,7 @@ def test_zeta_param(capsys):
     captured = capsys.readouterr()
     assert "Attempting to use the Riemann-Siegel algorithm" in captured.out
 
-def test_nzeros_issue437():
+def test_issue_437():
     assert nzeros(mpf("14.134725141734")) == 0
     assert nzeros(mpf("14.1347251417346")) == 0
     with mp.workdps(100):
