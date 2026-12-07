@@ -514,13 +514,6 @@ def nzeros(ctx, t):
         >>> zetazero(1500000002)
         (0.5 + 545439823.325697j)
 
-    The first zero is also counted correctly at higher precision::
-
-        >>> with mp.workdps(30):
-        ...     z = zetazero(1).imag
-        ...     nzeros(z - mp.mpf('1e-20')), nzeros(z + mp.mpf('1e-20'))
-        (0, 1)
-
     This confirms the data given by J. van de Lune,
     H. J. J. te Riele and D. T. Winter in 1986.
     """
@@ -531,7 +524,9 @@ def nzeros(ctx, t):
     k = int(ctx.floor(x))
     wpinitial = ctx.prec
     wpz, fp_tolerance = comp_fp_tolerance(ctx, k)
-    ctx.prec = wpz
+    # never work below the caller's precision: near a zero the sign of
+    # siegelz(t) is only resolved when t is evaluated at its own precision
+    ctx.prec = max(wpz, wpinitial)
     a = ctx.siegelz(t)
     if k == -1 and a < 0:
         return 0

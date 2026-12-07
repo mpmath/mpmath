@@ -1,6 +1,6 @@
 import pytest
 
-from mpmath import fp, zetazero
+from mpmath import fp, mp, mpf, nzeros, zetazero
 
 
 @pytest.mark.parametrize("n,v",
@@ -35,3 +35,14 @@ def test_zeta_param(capsys):
     fp.zeta(0.5+100j, method="riemann-siegel", verbose=True)
     captured = capsys.readouterr()
     assert "Attempting to use the Riemann-Siegel algorithm" in captured.out
+
+def test_nzeros_issue437():
+    assert nzeros(mpf("14.134725141734")) == 0
+    assert nzeros(mpf("14.1347251417346")) == 0
+    with mp.workdps(100):
+        assert nzeros(mpf("14.1347251417346937905")) == 1
+        d = mpf("1e-30")
+        for n in range(1, 21):
+            t = zetazero(n).imag
+            assert nzeros(t - d) == n - 1
+            assert nzeros(t + d) == n
