@@ -351,9 +351,16 @@ def test_zeta_negative():
 
 def test_issue_1240():
     for s, a in [(13, -0.4999999879220124), (3, -2.4994443912584825),
-                 (33, -123.5), (mpc(7, 0.5), mpc(-0.5555802597, 0.0039321131))]:
+                 (33, -123.5), (mpc(7, 0.5), mpc(-0.5555802597, 0.0039321131)),
+                 (mpc(1.5, 20), mpc(-25.20614321787104, 0.6290927678828852)),
+                 (mpc(8, 200), mpc(0.37010135203209, -0.07008875879944851)),
+                 (mpc(2, 5000), mpc(100.80062772862999, 0.1963905277660333))]:
         ref = extraprec(600)(zeta)(s, a)
         assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
+    for s, a, d in [(mpc(1.5, 20), mpc(-25.20614321787104, 0.6290927678828852), 1),
+                    (mpc(0, 5), mpc(-2.5, 0.5), 0), (mpc(-2, 3), mpc(0.3, 0.5), 1)]:
+        ref = extraprec(600)(zeta)(s, a, d)
+        assert zeta(s, a, d).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
 
 def test_issue_518():
     # psi(m, z) has poles at z = 0, -1, -2, ... for every order m

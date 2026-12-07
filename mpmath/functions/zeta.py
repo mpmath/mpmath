@@ -619,14 +619,10 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
             print("zeta: Using the Euler-Maclaurin algorithm")
         while True:
             ctx.prec = prec + extraprec
-            T1, total = _hurwitz_em(ctx, s, a, d, prec+10, verbose)
-            largest = ctx.mag(T1)
-            if ctx.re(a) < 0:
-                # The terms with a+k near 0 are the largest ones and can
-                # cancel each other inside T1, so check them separately.
-                k = int(ctx.floor(-ctx.re(a)))
-                largest = max(largest, ctx.mag((a+k)**-s),
-                              ctx.mag((a+k+1)**-s))
+            T1, total, largest = _hurwitz_em(ctx, s, a, d, prec+10, verbose)
+            # The terms of the direct sum can cancel each other inside T1,
+            # so include the largest term in the check.
+            largest = max(ctx.mag(T1), largest)
             cancellation = largest - ctx.mag(total)
             if verbose:
                 print("Term 1:", T1)
@@ -749,7 +745,7 @@ def _hurwitz_em(ctx, s, a, d, prec, verbose):
             # tailsum are 1.35e17, the result 0.016).
             total = lsum + (-1)**d * tailsum
             if ctx.mag(t) < tol + ctx.mag(total):
-                return lsum, total
+                return lsum, total, _hurwitz_largest(ctx, s, a, d, M2)
             fact *= (j2+1)*(j2+2)
         if verbose:
             print("Sum range:", M1, M2, "term magnitude", ctx.mag(t), "tolerance", tol)
@@ -758,6 +754,34 @@ def _hurwitz_em(ctx, s, a, d, prec, verbose):
             N += N//2
 
 
+def _hurwitz_largest(ctx, s, a, d, M):
+    """
+    Magnitude of the largest term (-log(a+k))**d * (a+k)**(-s), k in [0, M),
+    or -inf if the terms do not cancel.
+
+    For re(s) > 0, log|(a+k)**(-s)| has a single maximum at
+    re(a+k) = -im(s) im(a) / re(s) (for real a, the a+k closest to 0);
+    otherwise the largest term is at an end of the range. The log factor
+    is ignored when choosing k. See #1240.
+    """
+    re_s, im_s = ctx.re(s), ctx.im(s)
+    re_a, im_a = ctx.re(a), ctx.im(a)
+    if not im_s and not im_a and re_a > 0:
+        # Positive terms: no cancellation
+        return ctx.ninf
+    if re_s > 0:
+        # Bracket the largest term
+        k = int(ctx.floor(-im_s*im_a/re_s - re_a))
+        k = min(max(k, 0), M-2)
+        k1 = k+1
+    else:
+        k, k1 = 0, M-1
+    t = (a+k)**-s
+    t1 = (a+k1)**-s
+    if d:
+        t *= ctx.ln(a+k)**d
+        t1 *= ctx.ln(a+k1)**d
+    return max(ctx.mag(t), ctx.mag(t1))
 
 @defun
 def _zetasum(ctx, s, a, n, derivatives=[0], reflect=False):
