@@ -70,6 +70,9 @@ def beta(ctx, x, y):
 
 @defun
 def binomial(ctx, n, k):
+    if not ctx._fixed_precision and ctx.isint(k) and k >= 0 and not ctx.isint(n):
+        # Avoid rounding n-k+1 next to a pole (see ff() below).
+        return ctx.ff(n, k) / ctx.factorial(k)
     n1 = ctx.fadd(n, 1, prec=2*ctx.prec)
     k1 = ctx.fadd(k, 1, prec=2*ctx.prec)
     nk1 = ctx.fsub(n1, k, prec=2*ctx.prec)
@@ -82,6 +85,10 @@ def rf(ctx, x, n):
 
 @defun
 def ff(ctx, x, n):
+    if not ctx._fixed_precision and ctx.isint(n):
+        # Gamma(x-n+1) sits next to a pole, where rounding x-n+1 loses
+        # the information in x.  The reflected form keeps x exact.
+        return (-1)**int(n) * ctx.rf(-x, n)
     x1 = ctx.fadd(x, 1, prec=2*ctx.prec)
     xn1 = ctx.fadd(ctx.fsub(x, n, prec=2*ctx.prec), 1, prec=2*ctx.prec)
     return ctx.gammaprod([x1], [xn1])

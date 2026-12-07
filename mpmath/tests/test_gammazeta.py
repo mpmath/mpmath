@@ -240,6 +240,10 @@ def test_gamma_quotients():
     assert binomial(4.5, 1.5) == 6.5625
     assert binomial(1100,1) == 1100
     assert binomial(1100,2) == 604450
+    # tiny x: x - n + 1 used to be rounded next to a pole of gamma
+    for x in [mpf('1e-30'), mpf('-1e-40'), mpf('1e-100')]:
+        assert ff(x, 3).ae(x*(x-1)*(x-2), abs_eps=0)
+        assert binomial(x, 3).ae(x*(x-1)*(x-2)/6, abs_eps=0)
     assert beta(1,1) == 1
     assert beta(0,0) == inf
     assert beta(3,0) == inf
