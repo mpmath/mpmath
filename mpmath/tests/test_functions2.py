@@ -2655,10 +2655,10 @@ def test_hypsum_directed_rounding():
 
 def test_issue_307():
     assert laguerre(-9, 0, 2).ae(mpf(66769)/315*e**2)
-    assert fp.laguerre(-9, 0, 2) == pytest.approx(1566.221862442859)
+    assert fp.almosteq(fp.laguerre(-9, 0, 2), 1566.221862442859)
     assert laguerre(-2, 0, 1+2j).ae(exp(1+2j)*(2+2j))
-    assert laguerre(-5, 1, -1.5).ae(0.237075795157706693241610500187)
-    assert laguerre(-4, -2, 0.7).ae(0.901986184273948988152213678192)
+    assert laguerre(-5, 1, -1.5).ae(0.2370757951577067)
+    assert laguerre(-4, -2, 0.7).ae(0.9019861842739489)
     assert laguerre(-1, -1, 2).ae(-14.7781121978613)
     # gamma(a+n+1) is finite here, so the value is zero
     assert laguerre(-3, 5, 0.7) == 0
