@@ -109,6 +109,12 @@ def npdf(ctx, x, mu=0, sigma=1):
 def ncdf(ctx, x, mu=0, sigma=1):
     a = (x-mu)/(sigma*ctx.sqrt(2))
     if a < 0:
+        # erfc(-a) ~ exp(-a**2) amplifies the relative rounding error
+        # in a by about 2*a**2, so recompute a with extra precision.
+        m = ctx.mag(a)
+        if m > 0 and not ctx.isinf(a):
+            ctx.prec += 2*m
+            a = (x-mu)/(sigma*ctx.sqrt(2))
         return ctx.erfc(-a)/2
     else:
         return (1+ctx.erf(a))/2
