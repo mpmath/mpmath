@@ -197,12 +197,11 @@ def bessely(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
         n += ctx.ldexp(1, -hbits)
     elif d < 0:
         ctx.prec -= d
-    # Unless given, let hypercomb() set maxprec and asymp_tol at the working
-    # precision, not at the one kwargs were set up with above.
-    if maxprec is None:
-        del kwargs['maxprec']
-    if asymp_tol is None:
-        del kwargs['asymp_tol']
+    # kwargs were set up at the entry precision; redo it at the working
+    # precision, so that the default maxprec and asymp_tol match it.
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     # TODO: avoid cancellation for imaginary arguments when derivative != 0
     # (see issue 734) or n is complex.
     cos, sin = ctx.cospi_sinpi(n)
