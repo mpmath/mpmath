@@ -607,6 +607,14 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
             raise ValueError("Hurwitz zeta complex infinity")
 
         if ctx.re(s) < 0:
+            if ctx._fixed_precision:
+                # Reflection and Euler-Maclaurin for Re(s) < 0 suffer severe
+                # cancellation in fixed float precision; evaluate in mp.
+                with ctx._mp.workprec(prec):
+                    return ctx.convert(
+                        ctx._mp.zeta(s, a, derivative=d, verbose=verbose,
+                                     maxprec=maxprec)
+                    )
             if verbose:
                 print("zeta: Attempting reflection formula")
             try:
@@ -635,6 +643,14 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
             if cancellation < extraprec:
                 return total
             else:
+                if ctx._fixed_precision:
+                    # Euler-Maclaurin cancellation exceeds fixed float
+                    # precision, so evaluate in the mp context instead.
+                    with ctx._mp.workprec(prec):
+                        return ctx.convert(
+                            ctx._mp.zeta(s, a, derivative=d, verbose=verbose,
+                                         maxprec=maxprec)
+                        )
                 extraprec = max(2*extraprec, min(cancellation + 5, 100*prec))
                 if extraprec > maxprec:
                     raise ctx.NoConvergence("zeta: too much cancellation")

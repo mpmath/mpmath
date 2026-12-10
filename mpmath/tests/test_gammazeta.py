@@ -355,6 +355,13 @@ def test_issue_1240():
         ref = extraprec(600)(zeta)(s, a)
         assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
 
+def test_issue_1256():
+    for s, a in [(-12.5, 0.25), (-10 + 3j, 0.25), (-20 + 5j, 0.25),
+                 (-30 - 30j, 0.25), (-30 + 3j, 0.7), (-30, 1.5)]:
+        ref = mp.zeta(s, a)
+        got = fp.zeta(s, a)
+        assert ref.ae(got, rel_eps=mpf(2)**-48, abs_eps=0)
+
 def test_issue_518():
     # psi(m, z) has poles at z = 0, -1, -2, ... for every order m
     for m, z in [(0, 0), (1, 0), (1, -74), (2, -3+0j)]:
