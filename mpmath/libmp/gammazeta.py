@@ -817,24 +817,20 @@ def mpc_psi(m, z, prec, rnd=round_down):
         raise ValueError("polygamma pole")
     w = to_int(re)
     n = int(0.4*wp + 4*m)
-    # Reflection formula. The recurrence below applies
-    # psi^(m)(z) = psi^(m)(z+1) - (-1)^m m!/z^(m+1) once for each integer
-    # from Re(z) up to n, so its cost grows linearly with -Re(z). The
-    # reflection formula (DLMF 5.15.6) evaluates psi^(m) at 1 - z instead,
-    # which needs the recurrence at most n - 1 + Re(z) times, plus a fixed
-    # cost for the sine, the cotangent and the polynomial S_m below.
-    # Timings at 53 to 1000 bits for m up to 50, with each integer backend,
-    # show that the reflection formula is faster for Re(z) < -(2*m + 24),
-    # almost independently of the precision. Writing the m-th derivative of
-    # cot(pi*z) as a polynomial in cot(pi*z) gives
-    #
-    #     psi^(m)(z) = (-1)^m * (psi^(m)(1-z) - pi^(m+1) * S_m(c) / s^2)
-    #
-    # with c = cot(pi*z), s = sin(pi*z), S_1 = 1 and
-    # S_(m+1)(x) = 2*x*S_m(x) + (1+x^2)*S_m'(x). The (1+x^2)*S_m(x) are the
-    # derivative polynomials of M. E. Hoffman, Amer. Math. Monthly 102
-    # (1995), 23-30. Poles were rejected above, so s is not zero.
     if w < -(2*m + 24):
+        # Use reflection formula (DLMF 5.15.6).  It evaluates psi^(m) at 1 - z
+        # instead, which needs the recurrence at most n - 1 + Re(z) times,
+        # plus a fixed cost for the sine, the cotangent and the polynomial S_m
+        # below.  Writing the m-th derivative of cot(pi*z) as a polynomial
+        # in cot(pi*z) gives
+        #
+        #     psi^(m)(z) = (-1)^m * (psi^(m)(1-z) - pi^(m+1) * S_m(c) / s^2)
+        #
+        # with c = cot(pi*z), s = sin(pi*z), S_1 = 1 and
+        #
+        #     S_(m+1)(x) = 2*x*S_m(x) + (1+x^2)*S_m'(x).
+        #
+        # Poles were rejected above, so s is not zero.
         poly = [MPZ_ONE]
         for j in range(m-1):
             t = [MPZ_ZERO] * (len(poly)+1)
