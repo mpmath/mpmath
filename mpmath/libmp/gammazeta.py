@@ -863,7 +863,8 @@ def mpc_psi(m, z, prec, rnd=round_down):
         if m & 1:
             v = mpc_neg(v)
         return v
-    # Recurrence
+    # Apply the recurrence (DLMF 5.15.5) N = max(n - w, 0) times, then use
+    # the asymptotic expansion (DLMF 5.15.9) at z+N, where Re(z+N) > n - 1.
     s = mpc_zero
     if w < n:
         for k in range(w, n):
