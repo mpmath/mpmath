@@ -391,9 +391,11 @@ def laguerre(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
-    # XXX: limits, poles
-    #if ctx.isnpint(n):
-    #    return 0*(a+z)
+    # For a negative integer n, 1/gamma(n+1) vanishes.  If a is an integer
+    # with a+n+1 <= 0, gamma(a+n+1) has a pole too and the limit in n is
+    # L(n,a,z) = (-1)^a e^z L(-n-a-1,a,-z), a polynomial in z.
+    if ctx.isnpint(n) and ctx.isint(a) and a+n+1 <= 0:
+        return (-1)**int(a) * ctx.exp(z) * ctx.laguerre(-n-a-1, a, -z, **kwargs)
     def h(a):
         return (([], [], [a+n+1], [a+1, n+1], [-n], [a+1], z),)
     return ctx.hypercomb(h, [a], **kwargs)
