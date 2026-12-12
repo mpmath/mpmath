@@ -821,3 +821,13 @@ def test_autoprec_verbose(capsys):
     assert autoprec(f, verbose=True)(x) != f(x)
     captured = capsys.readouterr()
     assert captured.out.find("autoprec: target=53") >= 0
+
+
+def test_issue_1251():
+    a = (0, MPZ(422212465065985), -48, 49)
+    b = (0, MPZ(4820814132776970826625886277023487807566608981348378505904129),
+         -249, 202)
+    s_ab = mpf_sub(a, b, 1, 'n')
+    assert s_ab == (0, MPZ(1), 0, 1)
+    s_ba = mpf_sub(b, a, 1, 'n')
+    assert s_ba == (1, MPZ(1), 0, 1)

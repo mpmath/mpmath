@@ -649,7 +649,7 @@ def mpf_add(s, t, prec=0, rnd=round_down, _sub=0):
         if offset:
             if offset > 0:
                 # Outside precision range; only need to perturb
-                if offset > 100 and prec:
+                if offset > max(100, tbc) and prec:
                     delta = sbc + sexp - tbc - texp
                     if delta > prec + 4:
                         offset = prec + 4
@@ -674,7 +674,7 @@ def mpf_add(s, t, prec=0, rnd=round_down, _sub=0):
                 return normalize(ssign, man, texp, bc, prec or bc, rnd)
             elif offset < 0:
                 # Outside precision range; only need to perturb
-                if offset < -100 and prec:
+                if offset < min(-100, -sbc) and prec:
                     delta = tbc + texp - sbc - sexp
                     if delta > prec + 4:
                         offset = prec + 4
