@@ -676,7 +676,7 @@ class ModAB:
     1d-solver generating pairs of approximative root and error.
 
     Uses the Modified Anderson-Björck (modAB) hybrid method to find
-    a root of f in [a, b]. It switches between Bisection and an
+    a root of f in [a, b]. It dynamically switches between Bisection and an
     Anderson-Björck phase, and falls back to Bisection when the
     Anderson-Björck phase stops shrinking the bracket.  In the
     Anderson-Björck phase the secant point is corrected for curvature by
