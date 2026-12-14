@@ -203,7 +203,7 @@ def test_modAB():
     # maxsteps grows with the precision (mostly bisection here)
     f_sqrt = lambda x: mp.sign(x - 1)*sqrt(abs(x - 1))
     with mp.workdps(100):
-        assert abs(findroot(f_sqrt, (0, 3.3), solver='modAB') - 1) < mp.eps
+        assert abs(findroot(f_sqrt, (0, 3.3), solver='modAB') - 1) < eps
 
     assert fp.almosteq(fp.findroot(lambda x: x**3 - 2*x - 5, (2, 3),
                                    solver='modAB'), 2.0945514815423265)
