@@ -167,6 +167,47 @@ def test_modAB():
     f_step = lambda x: mp.sin(x) if x > 1 else x - 1
     assert mp.almosteq(findroot(f_step, (0.4, 3.0), solver='modAB'), 1.0)
 
+    # infinite residual at an endpoint
+    assert mp.almosteq(findroot(mp.log, (0, 5), solver='modAB'), 1.0)
+
+    # infinite residual at a dropped endpoint: secant instead of the
+    # rational step
+    f_inf = lambda x: mp.inf if x == 3 else x - 1
+    assert mp.almosteq(findroot(f_inf, (0, 3), solver='modAB'), 1.0)
+
+    with pytest.raises(ValueError, match="NaN"):
+        findroot(lambda x: x - 1 if x < 2 else mp.nan, (0, 3), solver='modAB')
+    with pytest.raises(ValueError, match="NaN"):
+        findroot(lambda x: mp.nan if 1 < x < 2 else x - 1.3, (0, 3),
+                 solver='modAB')
+
+    # zero residual at an endpoint: with tol=0, the iteration ends there
+    assert findroot(lambda x: x, (1, 0), solver='modAB', tol=0) == 0
+    assert findroot(lambda x: x - 1, (0, 1), solver='modAB', tol=0) == 1
+
+    # with tol=0, iterate until f(x) == 0 or a point rounds onto an endpoint
+    root = findroot(lambda x: cos(x) - x, (0, 1), solver='modAB', tol=0)
+    assert cos(root) == root
+    f_cubic = lambda x: x**3 - 2*x - 5
+    root = findroot(f_cubic, (2, 3), solver='modAB', tol=0, verify=False)
+    assert mp.almosteq(root, 2.0945514815423265)
+    # a sign change by a jump at an endpoint
+    f_jump = lambda x: 1 if x == 1 else x - 2
+    assert findroot(f_jump, (0, 1), solver='modAB', tol=0, verify=False) == 1
+
+    # Anderson-Bjoerck does not shrink the bracket: back to bisection
+    # (L. Tomov's example)
+    f_tomov = lambda x: -x*x if x < 0 else 7*x*x
+    assert abs(findroot(f_tomov, (-pi, 1), solver='modAB')) < eps
+
+    # maxsteps grows with the precision (mostly bisection here)
+    f_sqrt = lambda x: mp.sign(x - 1)*mp.sqrt(abs(x - 1))
+    with mp.workdps(100):
+        assert abs(findroot(f_sqrt, (0, 3.3), solver='modAB') - 1) < mp.eps
+
+    assert fp.findroot(lambda x: x**3 - 2*x - 5, (2, 3), solver='modAB') == \
+        pytest.approx(2.0945514815423265)
+
 def test_multiplicity():
     for i in range(1, 5):
         assert multiplicity(lambda x: (x - 1)**i, 1) == i
