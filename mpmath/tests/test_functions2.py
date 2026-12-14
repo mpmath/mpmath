@@ -324,7 +324,7 @@ def test_exp_integrals():
 
 def test_fresnel_large_argument():
     # The phase pi*z**2/2 amplifies the rounding error in z**4
-    for z in [mpf('-1.7e10'), mpc('1e6', '1.13')]:
+    for z in [-1.7e10, 1e6+1.13j]:
         for f in [fresnels, fresnelc]:
             with mp.workdps(60):
                 ref = f(z)
