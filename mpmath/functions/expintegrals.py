@@ -434,6 +434,11 @@ def fresnels(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return ctx.pi*z**3/6*ctx.hyp1f2((3,4),(3,2),(7,4),-ctx.pi**2*z**4/16)
 
 @defun_wrapped
@@ -442,4 +447,9 @@ def fresnelc(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return z*ctx.hyp1f2((1,4),(1,2),(5,4),-ctx.pi**2*z**4/16)
