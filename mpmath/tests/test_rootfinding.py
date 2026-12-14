@@ -201,7 +201,7 @@ def test_modAB():
     assert abs(findroot(f_tomov, (-pi, 1), solver='modAB')) < eps
 
     # maxsteps grows with the precision (mostly bisection here)
-    f_sqrt = lambda x: mp.sign(x - 1)*mp.sqrt(abs(x - 1))
+    f_sqrt = lambda x: mp.sign(x - 1)*sqrt(abs(x - 1))
     with mp.workdps(100):
         assert abs(findroot(f_sqrt, (0, 3.3), solver='modAB') - 1) < mp.eps
 
