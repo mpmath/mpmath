@@ -1221,7 +1221,8 @@ def test_pdf():
         with mp.workdps(60):
             ref = ncdf(x, mu, sigma)
         assert abs(ncdf(x, mu, sigma)/ref - 1) < 1e-14
-    # Far from mu: rounding error in (x-mu)/sigma used to be amplified
+    # Far from mu: rounding error in (x-mu)/sigma used to be amplified.  The
+    # fractional part of x makes (x-mu)**2 inexact; for integer x it is exact.
     for x, mu, sigma in [(mpf('1e5')+0.1, 0, 1), (mpf('-1e7')-0.1, 0, 1),
                          (mpf('1e7')+0.1, 1, 3)]:
         with mp.workdps(60):
