@@ -172,7 +172,7 @@ def test_modAB():
 
     # infinite residual at a dropped endpoint: secant instead of the
     # rational step
-    f_inf = lambda x: mp.inf if x == 3 else x - 1
+    f_inf = lambda x: inf if x == 3 else x - 1
     assert mp.almosteq(findroot(f_inf, (0, 3), solver='modAB'), 1.0)
 
     with pytest.raises(ValueError, match="NaN"):
