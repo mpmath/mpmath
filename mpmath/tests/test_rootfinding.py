@@ -205,8 +205,8 @@ def test_modAB():
     with mp.workdps(100):
         assert abs(findroot(f_sqrt, (0, 3.3), solver='modAB') - 1) < mp.eps
 
-    assert fp.findroot(lambda x: x**3 - 2*x - 5, (2, 3), solver='modAB') == \
-        pytest.approx(2.0945514815423265)
+    assert fp.almosteq(fp.findroot(lambda x: x**3 - 2*x - 5, (2, 3),
+                                   solver='modAB'), 2.0945514815423265)
 
 def test_multiplicity():
     for i in range(1, 5):
