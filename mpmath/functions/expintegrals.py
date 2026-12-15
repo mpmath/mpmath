@@ -103,7 +103,14 @@ def erfinv(ctx, x):
 @defun_wrapped
 def npdf(ctx, x, mu=0, sigma=1):
     sigma = ctx.convert(sigma)
-    return ctx.exp(-(x-mu)**2/(2*sigma**2)) / (sigma*ctx.sqrt(2*ctx.pi))
+    a = (x-mu)/sigma
+    # exp(-a**2/2) amplifies the relative rounding error in a by about
+    # a**2, so recompute a with extra precision.
+    m = ctx.mag(a)
+    if m > 0 and not ctx.isinf(a):
+        ctx.prec += 2*m
+        a = (x-mu)/sigma
+    return ctx.exp(-a**2/2) / (sigma*ctx.sqrt(2*ctx.pi))
 
 @defun_wrapped
 def ncdf(ctx, x, mu=0, sigma=1):
