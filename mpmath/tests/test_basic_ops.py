@@ -206,9 +206,10 @@ def test_mpc_init():
 
 def test_mpf_props():
     a = mpf(0.5)
-    assert a.man_exp == (1, -1)
-    pytest.raises(ValueError, lambda: inf.man_exp)
-    pytest.raises(ValueError, lambda: nan.man_exp)
+    with pytest.deprecated_call():
+        assert a.man_exp == (1, -1)
+        pytest.raises(ValueError, lambda: inf.man_exp)
+        pytest.raises(ValueError, lambda: nan.man_exp)
     assert a.man == 1
     assert a.exp == -1
     assert a.bc == 1
@@ -583,7 +584,8 @@ def test_ctx_mag():
     assert mp.mag(MPQ(0)) == mpf('-inf')
 
 def test_to_man_exp():
-    assert to_man_exp(fnone, signed=False) == (1, 0)
+    with pytest.deprecated_call():
+        assert to_man_exp(fnone, signed=False) == (1, 0)
 
 def test_rand_precision():
     """
