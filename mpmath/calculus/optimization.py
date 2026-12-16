@@ -715,7 +715,6 @@ class ModAB:
         ctx = self.ctx
         f = self.f
         tol = self.tol
-        fabs = ctx.fabs
 
         # (x1, y1), (x2, y2): the bracket with the true residuals.
         x1, x2 = self.a, self.b
@@ -761,7 +760,7 @@ class ModAB:
                 # Closing step: when Anderson-Björck converges from one side,
                 # move half a tolerance past the endpoint just evaluated, so
                 # that the bracket closes over the root.
-                h = ctx.ldexp(tol * max(1, fabs(x3)), -1)
+                h = ctx.ldexp(tol * max(1, abs(x3)), -1)
                 if last == LEFT:
                     if x3 - x1 < h and x1 + h < x2:
                         x3 = x1 + h
@@ -789,19 +788,19 @@ class ModAB:
             if not ab:
                 # Switch to Anderson-Björck where f looks close to linear.
                 ym = ctx.ldexp(y1 + y2, -1)
-                r = 1 - fabs(ym / (y2 - y1))  # symmetry factor
+                r = 1 - abs(ym / (y2 - y1))  # symmetry factor
                 k = r*r                       # deviation factor
-                if fabs(ym - y3) < k*(fabs(ym) + fabs(y3))*margin:
+                if abs(ym - y3) < k*(abs(ym) + abs(y3))*margin:
                     ab = switching = True
                     threshold = 2*w
                     f1, f2 = y1, y2
 
             if ab:
-                a1, a2 = fabs(y1), fabs(y2)
+                a1, a2 = abs(y1), abs(y2)
                 if (y3 > 0) == (y1 > 0):
                     if side == LEFT:
                         f2 *= _ab_factor(y3, f1)
-                    elif not switching or fabs(y3) <= 0.99*a1:
+                    elif not switching or abs(y3) <= 0.99*a1:
                         # A switching bisection on a plateau starts afresh.
                         side = LEFT
                     if x3 != x1:
@@ -810,7 +809,7 @@ class ModAB:
                 else:
                     if side == RIGHT:
                         f1 *= _ab_factor(y3, f2)
-                    elif not switching or fabs(y3) <= 0.99*a2:
+                    elif not switching or abs(y3) <= 0.99*a2:
                         side = RIGHT
                     if x3 != x2:
                         xr, yr = x2, y2
@@ -820,7 +819,7 @@ class ModAB:
                 # enough, unless the residual still drops more than 42 times,
                 # or more than 4 times for at most 3 consecutive steps.
                 if x2 - x1 > threshold:
-                    a3 = fabs(y3)
+                    a3 = abs(y3)
                     ymin = min(a1, a2)
                     if 42*a3 < ymin:
                         pass
@@ -850,21 +849,19 @@ def _ab_secant(ctx, x1, y1, x2, y2):
     Secant point of the bracket (x1, y1), (x2, y2), where y1 and y2 have
     opposite signs.
     """
-    a = ctx.fabs(y1)
-    s = a / (a + ctx.fabs(y2))
-    if ctx.isnan(s):  # pragma: no cover
-        # Both residuals infinite: f is infinite at two points inside a
-        # bracket on which the switching test found it nearly linear.
+    a = abs(y1)
+    s = a / (a + abs(y2))
+    if ctx.isnan(s):  # both residuals infinite
         return ctx.ldexp(x1 + x2, -1)
     return min(x1 + (x2 - x1)*s, x2)
 
-def _clamp_step(ctx, x, x1, y1, x2, y2):
+def _clamp_step(x, x1, y1, x2, y2):
     """
     Keep the rational step x within 0.7*d of the secant point xs, where d
     is the distance from xs to the nearer endpoint.
     """
-    a = ctx.fabs(y1)
-    s = a / (a + ctx.fabs(y2))
+    a = abs(y1)
+    s = a / (a + abs(y2))
     w = x2 - x1
     xs = x1 + w*s
     d = 0.7 * w * min(s, 1 - s)
@@ -889,7 +886,7 @@ def _rational_step3(ctx, x1, y1, x2, y2, x3, y3):
         if den:
             t = w*u*y1*(y3 - y2) / den
             if ctx.isfinite(t):
-                return _clamp_step(ctx, x1 + t, x1, y1, x2, y2)
+                return _clamp_step(x1 + t, x1, y1, x2, y2)
     return _ab_secant(ctx, x1, y1, x2, y2)
 
 def _rational_step4(ctx, x1, y1, x2, y2, xl, yl, xr, yr):
@@ -914,7 +911,7 @@ def _rational_step4(ctx, x1, y1, x2, y2, xl, yl, xr, yr):
     if den:
         t = w*C*u*(w + v) / den
         if ctx.isfinite(t):
-            return _clamp_step(ctx, x1 + t, x1, y1, x2, y2)
+            return _clamp_step(x1 + t, x1, y1, x2, y2)
     return _ab_secant(ctx, x1, y1, x2, y2)
 
 def _curvature_changes_sign(xl, yl, x1, y1, x2, y2, xr, yr):

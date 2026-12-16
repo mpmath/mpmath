@@ -2,7 +2,7 @@ import pytest
 
 from mpmath import (cos, eps, findroot, fp, inf, iv, jacobian, matrix, mnorm,
                     mp, mpc, mpf, multiplicity, norm, pi, polyval, sin, sqrt,
-                    workprec)
+                    tanh, workprec)
 from mpmath.calculus.optimization import (Anderson, ANewton, Bisection, Brent,
                                           Halley, Illinois, MDNewton, MNewton,
                                           ModAB, Muller, Newton, Pegasus,
@@ -145,6 +145,8 @@ def test_modAB():
 
     with pytest.raises(ValueError, match="Function must have opposite signs"):
         findroot(lambda x: x**2 - 1, (2, 4), solver='modAB')
+    with pytest.raises(ValueError, match="Function must have opposite signs"):
+        findroot(lambda x: x - 2, (1, 1), solver='modAB')
 
     # test exact zero hit
     assert findroot(lambda x: x, (-1, 1), solver='modAB') == 0.0
@@ -174,6 +176,11 @@ def test_modAB():
     # rational step
     f_inf = lambda x: inf if x == 3 else x - 1
     assert mp.almosteq(findroot(f_inf, (0, 3), solver='modAB'), 1.0)
+    # infinite residuals on both sides of the root: midpoint instead of
+    # the secant
+    f_inf2 = lambda x: x - 1 if abs(x - 1) > 0.01 else (inf if x > 1 else -inf)
+    assert mp.almosteq(findroot(f_inf2, (0, 3), solver='modAB', verify=False),
+                       1.0)
 
     with pytest.raises(ValueError, match="NaN"):
         findroot(lambda x: x - 1 if x < 2 else mp.nan, (0, 3), solver='modAB')
@@ -199,6 +206,11 @@ def test_modAB():
     # (L. Tomov's example)
     f_tomov = lambda x: -x*x if x < 0 else 7*x*x
     assert abs(findroot(f_tomov, (-pi, 1), solver='modAB')) < eps
+
+    # the switching bisection lands on a plateau next to the right endpoint:
+    # the Anderson-Bjoerck phase starts afresh
+    f_plateau = lambda x: tanh(10*(x - 0.1))
+    assert mp.almosteq(findroot(f_plateau, (0, 3), solver='modAB'), 0.1)
 
     # maxsteps grows with the precision (mostly bisection here)
     f_sqrt = lambda x: mp.sign(x - 1)*sqrt(abs(x - 1))
