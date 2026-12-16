@@ -762,7 +762,7 @@ def _hurwitz_largest(ctx, s, a, d, M):
     For re(s) > 0, log|(a+k)**(-s)| has a single maximum at
     re(a+k) = -im(s) im(a) / re(s) (for real a, the a+k closest to 0);
     otherwise the largest term is at an end of the range. The log factor
-    is ignored when choosing k. See #1240.
+    is ignored when choosing k. See issue 1240.
     """
     re_s, im_s = ctx.re(s), ctx.im(s)
     re_a, im_a = ctx.re(a), ctx.im(a)
