@@ -1,6 +1,6 @@
 import random
 
-from mpmath import make_mpf, mp, mpf
+from mpmath import fac2, make_mpf, mp, mpc, mpf, workdps
 from mpmath.libmp import (from_int, mpf_pow, mpf_pow_int, round_ceiling,
                           round_down, round_floor, round_up, to_int)
 
@@ -153,3 +153,18 @@ def test_pow_epsilon_rounding():
         assert powr(pos09999, -6, r) == 1
         assert powr(neg10001, -6, r) < 1
         assert powr(neg09999, -6, r) == 1
+
+def test_pow_large_exponent():
+    # the error of log(s) in exp(t*log(s)) was multiplied by t
+    cases = [(mpf(2), mpf(5e14+0.25)), (mpf(10), mpf(-1e12-0.3)),
+             (mpf(7e-24), mpf(-355706163140506.5)),
+             (mpc(2, 0.6), mpf(5e14+0.25)), (mpf(2), mpc(5e14+0.25, 0.7)),
+             (mpc(1.5, 0.2), 852044433980152), (mpc(1.5, 0.2), mpf(2**45+0.5))]
+    for s, t in cases:
+        y = s**t
+        with workdps(50):
+            z = s**t
+        assert abs(y - z) <= abs(z)*mpf(2)**-50
+    with workdps(50):
+        z = fac2(mpf(-1e15+0.25))
+    assert abs(fac2(mpf(-1e15+0.25)) - z) <= abs(z)*mpf(2)**-50
