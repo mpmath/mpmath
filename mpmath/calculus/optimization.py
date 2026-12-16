@@ -685,7 +685,7 @@ class ModAB:
 
     Pro:
     * Robust and guaranteed to converge (like Bisection)
-    * Fast convergence on smooth functions (superlinear)
+    * Fast convergence on smooth functions (like Muller)
 
     Contra:
     * Needs an initial sign change bracket
