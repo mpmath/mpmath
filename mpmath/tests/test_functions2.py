@@ -322,6 +322,14 @@ def test_exp_integrals():
     assert chi(0) == -inf
     assert chi(inf) == inf
 
+def test_fresnel_large_argument():
+    # The phase pi*z**2/2 amplifies the rounding error in z**4
+    for z in [-1.7e10, 1e6+1.13j]:
+        for f in [fresnels, fresnelc]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
+
 def test_ei():
     assert ei(0) == -inf
     assert ei(inf) == inf
