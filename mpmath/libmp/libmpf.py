@@ -7,6 +7,7 @@ import operator
 import random
 import re
 import sys
+import warnings
 
 from .backend import BACKEND, MPZ, MPZ_FIVE, MPZ_ONE, MPZ_ZERO, gmpy, int_types
 from .libintmath import (bctable, bin_to_radix, isqrt, numeral, sqrtrem,
@@ -259,10 +260,20 @@ def from_int(n, prec=0, rnd=round_down):
             return int_cache[n]
     return from_man_exp(MPZ(n), 0, prec, rnd)
 
-def to_man_exp(s, signed=True):
+if sys.version_info >= (3, 15):
+    from builtins import sentinel
+else:  # pragma: no cover
+    from typing_extensions import Sentinel as sentinel
+
+_True = sentinel('True')
+
+def to_man_exp(s, signed=_True):
     """Return (man, exp) of a raw mpf. Raise an error if inf/nan."""
+    if signed is not _True:
+        warnings.warn("Using two-argument form of to_man_exp() is"
+                      " deprecated.", DeprecationWarning)
     sign, man, exp, bc = s
-    if (not man) and exp:
+    if not man and exp:
         raise ValueError("mantissa and exponent are defined "
                          "for finite numbers only")
     if signed and sign:
