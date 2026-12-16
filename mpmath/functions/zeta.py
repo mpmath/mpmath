@@ -770,9 +770,17 @@ def _hurwitz_largest(ctx, s, a, d, M):
         # Positive terms: no cancellation
         return ctx.ninf
     if re_s > 0:
-        # Bracket the largest term
-        k = int(ctx.floor(-im_s*im_a/re_s - re_a))
-        k = min(max(k, 0), M-2)
+        # x = floor of the (real) index k of the maximum
+        x = ctx.floor(-im_s*im_a/re_s - re_a)
+        if x < 0 or x >= M-1:
+            # Outside the range
+            if not d:
+                # Evaluate the end
+                return ctx.mag((a if x < 0 else a + (M-1))**-s)
+            k = 0 if x < 0 else M-2
+        else:
+            k = int(x)
+        # Evaluate the two terms closest to the maximum
         k1 = k+1
     else:
         k, k1 = 0, M-1
