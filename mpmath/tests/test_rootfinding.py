@@ -43,6 +43,10 @@ def test_findroot():
     assert isinstance(fp.findroot(f, 1, tol=1e-10), float)
     assert isinstance(fp.findroot(f, 1+0j, tol=1e-10), complex)
 
+    f = lambda x: mp.exp(x) - 2
+    x = findroot(f, (0., 2.), solver=Pegasus)
+    assert abs(f(x)) < eps
+
     # issue 401
     with pytest.raises(ValueError):
         with workprec(2):
