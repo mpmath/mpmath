@@ -416,7 +416,6 @@ class Illinois:
             z = a - fa/s
             fz = f(z)
             if abs(fz) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with z =', z)
                 yield z, l
@@ -501,7 +500,6 @@ class Ridder:
             x4 = x3 + (x3 - x1) * ctx.sign(fx1 - fx2) * fx3 / ctx.sqrt(fx3**2 - fx1*fx2)
             fx4 = f(x4)
             if abs(fx4) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with f(x4) =', fx4)
                 yield x4, abs(x1 - x2)
