@@ -334,27 +334,6 @@ class Bisection:
             l /= 2
             yield (a + b)/2, abs(l)
 
-def _getm(method):
-    """
-    Return a function to calculate m for Illinois-like methods.
-    """
-    if method == 'illinois':
-        def getm(fz, fb):
-            return 0.5
-    elif method == 'pegasus':
-        def getm(fz, fb):
-            return fb/(fb + fz)
-    elif method == 'anderson':
-        def getm(fz, fb):
-            m = 1 - fz/fb
-            if m > 0:
-                return m
-            else:
-                return 0.5
-    else:
-        raise ValueError(f"method '{method}' not recognized")
-    return getm
-
 class Illinois:
     """
     1d-solver generating pairs of approximative root and error.
@@ -386,6 +365,28 @@ class Illinois:
     """
     maxsteps = 30
 
+    @staticmethod
+    def _getm(method):
+        """
+        Return a function to calculate m for Illinois-like methods.
+        """
+        if method == 'illinois':
+            def getm(fz, fb):
+                return 0.5
+        elif method == 'pegasus':
+            def getm(fz, fb):
+                return fb/(fb + fz)
+        elif method == 'anderson':
+            def getm(fz, fb):
+                m = 1 - fz/fb
+                if m > 0:
+                    return m
+                else:
+                    return 0.5
+        else:
+            raise ValueError(f"method '{method}' not recognized")
+        return getm
+
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if len(x0) != 2:
@@ -396,7 +397,7 @@ class Illinois:
         self.tol = kwargs['tol']
         self.verbose = kwargs['verbose']
         self.method = kwargs.get('method', 'illinois')
-        self.getm = _getm(self.method)
+        self.getm = self._getm(self.method)
         if self.verbose:
             print(f'using {self.method} method')
 
@@ -416,7 +417,6 @@ class Illinois:
             z = a - fa/s
             fz = f(z)
             if abs(fz) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with z =', z)
                 yield z, l
@@ -501,7 +501,6 @@ class Ridder:
             x4 = x3 + (x3 - x1) * ctx.sign(fx1 - fx2) * fx3 / ctx.sqrt(fx3**2 - fx1*fx2)
             fx4 = f(x4)
             if abs(fx4) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with f(x4) =', fx4)
                 yield x4, abs(x1 - x2)
