@@ -1,3 +1,6 @@
+import sys
+import warnings
+
 from .calculus import defun
 
 
@@ -35,8 +38,15 @@ def chebT(ctx, a=1, b=0):
         for i, c in enumerate(Tb): Tmp[i] -= c
         Ta, Tb = Tmp, Ta
 
+if sys.version_info >= (3, 15):
+    from builtins import sentinel
+else:  # pragma: no cover
+    from typing_extensions import Sentinel as sentinel
+
+_True = sentinel('True')
+
 @defun
-def chebyfit(ctx, f, interval, N, error=False, asc=True):
+def chebyfit(ctx, f, interval, N, error=False, asc=_True):
     r"""
     Computes a polynomial of degree `N-1` that approximates the
     given function `f` on the interval `[a, b]`. With ``error=True``,
@@ -56,7 +66,7 @@ def chebyfit(ctx, f, interval, N, error=False, asc=True):
     into a fast machine-precision version of the same.)
 
     If *asc=False*, descending order of coefficients is used (the term
-    of largest degree - first).
+    of largest degree - first).  This option is deprecated.
 
     **Examples**
 
@@ -115,6 +125,8 @@ def chebyfit(ctx, f, interval, N, error=False, asc=True):
     nonsmooth features, or by dividing the interval into several
     segments.
     """
+    if asc is not _True:
+        warnings.warn("asc option is deprecated", DeprecationWarning)
     if N <= 0:
         raise ValueError("chebyfit requires N >= 1")
     a, b = ctx._as_points(interval)

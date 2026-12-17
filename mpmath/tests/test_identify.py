@@ -1,3 +1,5 @@
+import pytest
+
 from mpmath import e, exp, findpoly, identify, log, mp, pi, pslq, sqrt, zeta
 
 
@@ -37,4 +39,5 @@ def test_issue_236():
     assert all('sqrt(0)' not in s for s in identify(e**e**e, full=True))
 
 def test_findpoly_deprecated():
-    assert findpoly(1+sqrt(2), 2, asc=False) == [1, -2, -1]
+    with pytest.deprecated_call():
+        assert findpoly(1+sqrt(2), 2, asc=False) == [1, -2, -1]
