@@ -508,7 +508,10 @@ def mpc_cos_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_cos_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    # cosh(pi*b) and sinh(pi*b) multiply the rounding error in pi*b by
+    # about |pi*b|, so compute pi*b with the bits of b added
+    wpb = prec + 5 + max(0, b[2] + b[3] + 2)
+    b = mpf_mul(b, mpf_pi(wpb), wpb)
     if a == fzero:
         return mpf_cosh(b, prec, rnd), fzero
     wp = prec + 6
@@ -522,7 +525,10 @@ def mpc_sin_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_sin_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    # cosh(pi*b) and sinh(pi*b) multiply the rounding error in pi*b by
+    # about |pi*b|, so compute pi*b with the bits of b added
+    wpb = prec + 5 + max(0, b[2] + b[3] + 2)
+    b = mpf_mul(b, mpf_pi(wpb), wpb)
     if a == fzero:
         return fzero, mpf_sinh(b, prec, rnd)
     wp = prec + 6
@@ -554,7 +560,10 @@ def mpc_cos_sin_pi(z, prec, rnd=round_down):
     if b == fzero:
         c, s = mpf_cos_sin_pi(a, prec, rnd)
         return (c, fzero), (s, fzero)
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    # cosh(pi*b) and sinh(pi*b) multiply the rounding error in pi*b by
+    # about |pi*b|, so compute pi*b with the bits of b added
+    wpb = prec + 5 + max(0, b[2] + b[3] + 2)
+    b = mpf_mul(b, mpf_pi(wpb), wpb)
     if a == fzero:
         ch, sh = mpf_cosh_sinh(b, prec, rnd)
         return (ch, fzero), (fzero, sh)
