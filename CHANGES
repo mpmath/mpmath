@@ -5,7 +5,6 @@ Features:
 
 * Support special numbers in mpf_frexp() like math.frexp(),
   see #1081 (Sergey B Kirpichev)
-* Add ModAB rootfinding algorithm, see #1093 (Ayush Baranwal)
 * Add Brent root-finding algorithm, see #1103 (Ayush Baranwal)
 * Correct integral path of the lerchphi() to use Laplace transform
   integral, see #1109 (Sergey B Kirpichev)
