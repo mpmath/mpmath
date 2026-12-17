@@ -176,12 +176,12 @@ def test_struve():
 def test_struve_large_argument():
     # The phase z of struveh, and the exponent z of struvel, amplify the
     # rounding error in (z/2)**2
-    for z in [mpf('1e15'), mpf('-1e20'), mpf('1.29e30')]:
+    for z in [1e15, -1e20, 1.29e30]:
         for n in [0, 1, 2.5]:
             with mp.workdps(60):
                 ref = struveh(n, z)
             assert abs(struveh(n, z)/ref - 1) < 1e-14
-    z = mpf('1e15')
+    z = 1e15
     with mp.workdps(60):
         ref = struvel(0, z)
     assert abs(struvel(0, z)/ref - 1) < 1e-14
