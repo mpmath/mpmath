@@ -1707,6 +1707,16 @@ def test_atanh():
     assert atanh(1j) == +atanh(1j)
     assert atanh(mpc(0, inf)) == +atanh(mpc(0, inf))
 
+def test_complex_atanh_small_argument():
+    # log(1+z) - log(1-z) cancels to about 2*z
+    for z in [mpc('1.3e-8', '0.7e-8'), mpc('1e-12', '-1e-16'), mpc('-1e-16', '2e-16'),
+              mpc('1e-30', 0), mpc('1e-200', '1e-200')]:
+        for f in [atanh, atan]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
+    assert atanh(mpc('1e-30', 0)) == mpc('1e-30', 0)
+
 def test_expm1():
     assert expm1(0) == 0
     assert expm1(3).ae(exp(3)-1)
