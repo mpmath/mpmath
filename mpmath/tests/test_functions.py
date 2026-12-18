@@ -1511,8 +1511,8 @@ def test_cospi_sinpi():
 
 def test_cospi_sinpi_large_imaginary_part():
     # cosh(pi*y) and sinh(pi*y) amplify the rounding error in pi*y
-    for z in [mpc(0, 3e6), mpc(0.25, 3e6), mpc(-321369.43216532079, 3087046.7046741229),
-              mpc(-2.5, 4e8), mpc(1e15 + 0.25, -1e5)]:
+    for z in [3e6j, 0.25+3e6j, -321369.43216532079+3087046.7046741229j,
+              -2.5+4e8j, 1e15+0.25-1e5j]:
         with mp.workdps(60):
             c_ref, s_ref = cospi_sinpi(z)
         c, s = cospi_sinpi(z)
