@@ -504,11 +504,23 @@ def mpc_tan(z, prec, rnd=round_down):
     im = mpf_div(sh, mag, prec, rnd)
     return re, im
 
+def _mpf_pi_mul_imag(b, prec):
+    """pi*b for the imaginary part b of the argument of cospi or sinpi.
+
+    cosh(pi*b) and sinh(pi*b) turn an absolute error e in pi*b into a
+    relative error of about e.  With mag = b[2] + b[3], |b| < 2**mag and
+    |pi*b| < 2**(mag + 2), so working with prec + mag + 2 bits makes the
+    absolute error of pi*b about 2**-prec.  The other 5 bits are guard bits,
+    the same 5 that were used before for all b.
+    """
+    wp = prec + 5 + max(0, b[2] + b[3] + 2)
+    return mpf_mul(b, mpf_pi(wp), wp)
+
 def mpc_cos_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_cos_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return mpf_cosh(b, prec, rnd), fzero
     wp = prec + 6
@@ -522,7 +534,7 @@ def mpc_sin_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_sin_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return fzero, mpf_sinh(b, prec, rnd)
     wp = prec + 6
@@ -554,7 +566,7 @@ def mpc_cos_sin_pi(z, prec, rnd=round_down):
     if b == fzero:
         c, s = mpf_cos_sin_pi(a, prec, rnd)
         return (c, fzero), (s, fzero)
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         ch, sh = mpf_cosh_sinh(b, prec, rnd)
         return (ch, fzero), (fzero, sh)
