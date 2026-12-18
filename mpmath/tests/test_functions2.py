@@ -173,6 +173,19 @@ def test_struve():
     assert struvel(2,3).ae(1.7476573277362782744)
     assert struvel(-2.5,3).ae(1.5153394466819651377)
 
+def test_struve_large_argument():
+    # The phase z of struveh, and the exponent z of struvel, amplify the
+    # rounding error in (z/2)**2
+    for z in [1e15, -1e20, 1.29e30]:
+        for n in [0, 1, 2.5]:
+            with mp.workdps(60):
+                ref = struveh(n, z)
+            assert abs(struveh(n, z)/ref - 1) < 1e-14
+    z = 1e15
+    with mp.workdps(60):
+        ref = struvel(0, z)
+    assert abs(struvel(0, z)/ref - 1) < 1e-14
+
 def test_whittaker():
     assert whitm(2,3,4).ae(49.753745589025246591)
     assert whitw(2,3,4).ae(14.111656223052932215)
