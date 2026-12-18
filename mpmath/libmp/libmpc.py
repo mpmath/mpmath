@@ -793,7 +793,7 @@ def mpc_atanh(z, prec, rnd=round_down):
     if all(x == fzero or x[1] for x in z):
         # For small |z|, log(1+z) - log(1-z) cancels to about 2*z, losing
         # about -mag(z) bits.
-        mag = max(x[2] + x[3] for x in z if x[1]) if z != mpc_zero else 0
+        mag = max((x[2] + x[3] for x in z if x[1]), default=0)
         if mag < -prec:
             # atanh(z) = z + z**3/3 + ..., where z**3/3 is below the precision
             return mpc_pos(z, prec, rnd)
