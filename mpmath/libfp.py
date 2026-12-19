@@ -196,7 +196,9 @@ gamma = _mathfun_real(math.gamma, _gamma_complex)
 def rgamma(x):
     try:
         return 1./gamma(x)
-    except ZeroDivisionError:
+    except (ZeroDivisionError, ValueError):
+        # gamma() raises ValueError only at its poles, the nonpositive
+        # integers, where 1/gamma(x) is zero
         return x*0.0
 
 def factorial(x):
@@ -386,7 +388,7 @@ def ei_asymp(z, _e1=False):
 def ei_taylor(z, _e1=False):
     s = t = z
     k = 2
-    while 1:
+    while True:
         t = t*z/k
         term = t/k
         if abs(term) < 1e-17:
@@ -488,7 +490,7 @@ _zeta_0 = [-3.46092485016748794e-10, -6.42610089468292485e-9,
 0.000122641099800668209, -0.000905894913516772796, -0.00239303348507992713,
 0.0842396947501199816, 0.418938533204660256, 0.500000000000000052]
 
-def zeta(s):
+def zeta(s, **kwargs):
     """
     Riemann zeta function, real argument
     """

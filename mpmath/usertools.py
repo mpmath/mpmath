@@ -27,14 +27,16 @@ def monitor(f, input='print', output='print'):
         >>> input = []
         >>> output = []
         >>> findroot(monitor(sin, input.append, output.append), 3.0)
-        mpf('3.1415926535897932')
+        mpf('3.1415926535897931')
         >>> len(input)  # Count number of evaluations
         9
-        >>> print(input[3]); print(output[3])
+        >>> print(input[3])
         ((mpf('3.1415076583334066'),), {})
+        >>> print(output[3])
         8.49952562843408e-5
-        >>> print(input[4]); print(output[4])
+        >>> print(input[4])
         ((mpf('3.1415928201669122'),), {})
+        >>> print(output[4])
         -1.66577118985331e-7
 
     """
@@ -44,14 +46,14 @@ def monitor(f, input='print', output='print'):
         incount = [0]
         def input(value):
             args, kwargs = value
-            print("in  %s %r %r" % (incount[0], args, kwargs))
+            print(f"in  {incount[0]} {args!r} {kwargs!r}")
             incount[0] += 1
     if not output:
         output = lambda v: None
     elif output == 'print':
         outcount = [0]
         def output(value):
-            print("out %s %r" % (outcount[0], value))
+            print(f"out {outcount[0]} {value!r}")
             outcount[0] += 1
     def f_monitored(*args, **kwargs):
         input((args, kwargs))

@@ -1,19 +1,28 @@
+import platform
+import sys
+
 import pytest
 
-from mpmath import (agm, airyai, airybi, appellf1, bei, ber, besseli, besselj,
-                    besseljzero, besselk, bessely, besselyzero, betainc,
-                    chebyt, chebyu, chi, ci, convert, coulombg, e, e1, ei,
-                    ellipe, ellipk, eps, erf, erfc, erfi, erfinv, exp, expint,
-                    fadd, fmul, fp, fraction, fresnelc, fresnels, fsub, fsum,
-                    gamma, gammainc, gegenbauer, hankel1, hankel2, hermite,
+from mpmath import (agm, airyai, airyaizero, airybi, airybizero, appellf1, bei,
+                    ber, besseli, besselj, besseljzero, besselk, bessely,
+                    besselyzero, betainc, chebyt, chebyu, chi, ci, clsin,
+                    convert, coulombg, e, e1, ei, ellipe, ellipk, eps, erf,
+                    erfc, erfi, erfinv, exp, expint, extradps, fadd, fmul,
+                    foxh, fp, fraction, fresnelc, fresnels, fsub, fsum, gamma,
+                    gammainc, gegenbauer, hankel1, hankel2, harmonic, hermite,
                     hyp0f1, hyp1f1, hyp1f2, hyp2f0, hyp2f1, hyp2f2, hyp2f3,
                     hyper, hypercomb, hyperu, inf, isnan, j, j0, j1, jacobi,
                     kei, ker, laguerre, lambertw, ldexp, legendre, legenp,
                     legenq, lerchphi, li, log, lower_gamma, meijerg, mp, mpc,
-                    mpf, nan, ncdf, npdf, nthroot, pi, qp, quadts, shi, si,
-                    spherharm, sqrt, struveh, struvel, upper_gamma, whitm,
-                    whitw, zeta)
+                    mpf, nan, ncdf, npdf, nthroot, pi, polylog, qp, quadts,
+                    shi, si, spherharm, spherical_in, spherical_jn,
+                    spherical_kn, spherical_yn, sqrt, struveh, struvel,
+                    upper_gamma, whitm, whitw, zeta)
 from mpmath.libmp import BACKEND, NoConvergence
+
+
+def ae(x, y, tol=1e-12):
+    return abs(x-y) <= abs(y)*tol
 
 
 def test_bessel():
@@ -25,6 +34,7 @@ def test_bessel():
     assert j1(pi).ae(0.284615343179752757)
     assert j1(1000).ae(0.00472831190708952392)
     assert j1(-25).ae(0.125350249580289905)
+    assert j0(1) == +j0(1)  # issue 1158
     assert besselj(5,1).ae(0.000249757730211234431)
     assert besselj(5+0j,1).ae(0.000249757730211234431)
     assert besselj(5,pi).ae(0.0521411843671184747)
@@ -86,6 +96,20 @@ def test_bessel():
     assert besselk(0,j).ae(-0.13863371520405399968-1.20196971531720649914j)
     assert (besselk(3, 10**10) * mpf(10)**4342944824).ae(1.1628981033356187851)
     assert besselk(1,inf) == 0
+
+    # Reference values for spherical_in(n, z) and spherical_kn(n, z) were
+    # computed with Wolfram Engine 15:
+    #     SphericalIn[n_, z_] := BesselI[n + 1/2, z] * Sqrt[Pi / (2*z)]
+    #     SphericalKn[n_, z_] := BesselK[n + 1/2, z] * Sqrt[Pi / (2*z)]
+    assert spherical_in(0, 1).ae(1.1752011936438014)
+    ref = 0.0014838823109673326 + 0.0008458614117247069j
+    assert spherical_in(6, -1.5 + 2j).ae(ref)
+    assert spherical_kn(0, 1).ae(0.5778636748954609)
+    ref = -25.42791007767947 - 13.388885300250143j
+    assert spherical_kn(6, -1.5 + 2j).ae(ref)
+
+    assert spherical_jn(0, 1).ae(0.841470984807896)
+    assert spherical_yn(0, 1).ae(-0.54030230586814)
     # test for issue 331, bug reported by Michael Hartmann
     for n in range(10,100,10):
         mp.dps = n
@@ -110,6 +134,26 @@ def test_bessel_zeros():
     assert besselyzero(10,1).ae(12.128927704415439387)
     assert besselyzero(0.5,3).ae(7.8539816339744830962)
     assert besselyzero(2,1,1).ae(5.0025829314460639452)
+    # issue 1158
+    assert airyaizero(1, 1) == +airyaizero(1, 1)
+    assert airybizero(1, 1) == +airybizero(1, 1)
+
+def test_issue_497():
+    assert ae(fp.bessely(0,10), 0.055671167283599391424)
+    assert ae(fp.bessely(1,10), 0.24901542420695388392)
+    assert ae(fp.bessely(2,3), -0.16040039348492372968)
+    assert ae(fp.bessely(3,0.5), -42.059494304723882688)
+    assert ae(fp.bessely(-2,3), -0.16040039348492372968)
+    assert ae(fp.bessely(2,2+1j),
+              -0.57374073395963054458+0.41041309825527808465j)
+    assert ae(fp.bessely(2,3,1), 0.43160802044841579822)
+    assert ae(fp.besselyzero(0,1), 0.89357696627916752158)
+    assert ae(fp.besselyzero(1,1), 2.1971413260310170351)
+    assert ae(fp.besselyzero(2,1), 3.3842417671495934727)
+    assert ae(fp.besselyzero(3,2), 8.0975537628604907044)
+    assert ae(fp.besselyzero(0,1,1), 2.1971413260310170351)
+    assert ae(fp.besselyzero(2,1,1), 5.0025829314460639452)
+    assert ae(fp.besselyzero(3,2,1), 9.698787984148771075)
 
 def test_hankel():
     assert hankel1(0,0.5).ae(0.93846980724081290423-0.44451873350670655715j)
@@ -128,6 +172,19 @@ def test_struve():
     assert struveh(-2.5,3).ae(0.41271003220971599344)
     assert struvel(2,3).ae(1.7476573277362782744)
     assert struvel(-2.5,3).ae(1.5153394466819651377)
+
+def test_struve_large_argument():
+    # The phase z of struveh, and the exponent z of struvel, amplify the
+    # rounding error in (z/2)**2
+    for z in [1e15, -1e20, 1.29e30]:
+        for n in [0, 1, 2.5]:
+            with mp.workdps(60):
+                ref = struveh(n, z)
+            assert abs(struveh(n, z)/ref - 1) < 1e-14
+    z = 1e15
+    with mp.workdps(60):
+        ref = struvel(0, z)
+    assert abs(struvel(0, z)/ref - 1) < 1e-14
 
 def test_whittaker():
     assert whitm(2,3,4).ae(49.753745589025246591)
@@ -150,9 +207,15 @@ def test_hyper_misc():
     assert hyp0f1(1,0) == 1
     assert hyp1f1(1,2,0) == 1
     assert hyp1f2(1,2,3,0) == 1
+    assert hyp1f2(1,3,4,1000000) == +hyp1f2(1,3,4,1000000)  # issue 1158
     assert hyp2f1(1,2,3,0) == 1
     assert hyp2f2(1,2,3,4,0) == 1
+    assert hyp2f2(1,2,3,4,1000000) == +hyp2f2(1,2,3,4,1000000)  # issue 1158
     assert hyp2f3(1,2,3,4,5,0) == 1
+    assert hyp2f3(1,2,3,4,5,1000000) == +hyp2f3(1,2,3,4,5,1000000)  # issue 1158
+    assert hyper([2,0.5,4],[5.25],0.0625,
+                 asymp_tol=1e-5) == +hyper([2,0.5,4],[5.25],0.0625,
+                                           asymp_tol=1e-5)
     # Degenerate case: 0F0
     assert hyper([],[],0) == 1
     assert hyper([],[],-2).ae(exp(-2))
@@ -271,6 +334,14 @@ def test_exp_integrals():
     assert shi(-inf) == -inf
     assert chi(0) == -inf
     assert chi(inf) == inf
+
+def test_fresnel_large_argument():
+    # The phase pi*z**2/2 amplifies the rounding error in z**4
+    for z in [-1.7e10, 1e6+1.13j]:
+        for f in [fresnels, fresnelc]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
 
 def test_ei():
     assert ei(0) == -inf
@@ -403,8 +474,6 @@ def test_trig_integrals():
     assert mp.shi(20-2j).ae(-4.050116856873293554e6-1.20747603112735722103e7j)
     assert mp.shi(20).ae(1.2807826332028294459e7)
     assert mp.shi(2+50j).ae(-0.017515007378437448+1.497884414277228461j)
-    def ae(x,y,tol=1e-12):
-        return abs(x-y) <= abs(y)*tol
     assert fp.ci(fp.inf) == 0
     assert ae(fp.ci(fp.ninf), fp.pi*1j)
     assert ae(fp.si(fp.inf), fp.pi/2)
@@ -530,7 +599,6 @@ def test_hyper_2f1():
 def test_hyper_2f1_hard():
     # Singular cases
     assert hyp2f1(2,-1,-1,3).ae(7)
-    pytest.raises(NotImplementedError, lambda: fp.hyp2f1(2,-1,-1,3))
     assert hyp2f1(2,-1,-1,3,eliminate_all=True).ae(0.25)
     assert hyp2f1(2,-2,-2,3).ae(34)
     assert hyp2f1(2,-2,-2,3,eliminate_all=True).ae(0.25)
@@ -603,9 +671,11 @@ def test_hyper_u():
     assert hyperu(2,-3,0).ae(0.05)
     assert hyperu(2,-3.5,0).ae(4./99)
     assert hyperu(2,0,0) == 0.5
+    assert hyperu(1,2,0) == inf  # U(1, 2, z) = 1/z diverges as z -> 0+ (see issue 148)
     assert hyperu(-5,1,0) == -120
-    assert hyperu(-5,2,0) == inf
+    assert hyperu(-5,2,0) == -720
     assert hyperu(-5,-2,0) == 0
+    assert hyperu(-1, 2**120, 0) == -2**120
     assert hyperu(7,7,3).ae(0.00014681269365593503986)  #exp(3)*upper_gamma(-6,3)
     assert hyperu(2,-3,4).ae(0.011836478100271995559)
     assert hyperu(3,4,5).ae(1./125)
@@ -615,10 +685,7 @@ def test_hyper_u():
     assert hyperu(2,6,pi).ae(0.55804439825913399130)
     assert (hyperu((3,2),8,100+201j)*10**4).ae(-0.3797318333856738798 - 2.9974928453561707782j)
     assert (hyperu((5,2),(-1,2),-5000)*10**10).ae(-5.6681877926881664678j)
-    # XXX: fails because of undetected cancellation in low level series code
-    # Alternatively: could use asymptotic series here, if convergence test
-    # tweaked back to recognize this one
-    #assert (hyperu((5,2),(-1,2),-500)*10**7).ae(-1.82526906001593252847j)
+    assert (hyperu((5,2),(-1,2),-500)*10**7).ae(-1.82526906001593252847j)
 
 def test_hyper_2f0():
     assert hyper([1,2],[],3) == hyp2f0(1,2,3)
@@ -772,6 +839,15 @@ def test_gegenbauer():
     assert gegenbauer(0, 4, 2.2) == 1
     assert gegenbauer(0, 0, 1.8) == 0
     assert gegenbauer(0, 1, 1.8) == 1
+    # issue 1077: odd integer n at z=0 vanishes
+    assert gegenbauer(1, 1, 0) == 0
+    assert gegenbauer(5, 1.5, 0) == 0
+    assert gegenbauer(3, 2, 0) == 0
+    assert gegenbauer(3, 1, mpc(0)) == 0
+    # adjacent cases must keep going through the general path
+    assert gegenbauer(2, 1, 0).ae(-1)
+    assert gegenbauer(4, 1.5, 0).ae(1.875)
+    assert gegenbauer(2.5, 1, 0).ae(-0.70710678118654752440)
     mp.dps = 200
     assert gegenbauer(2,-1.0, 27397079.00297188) == 0  # issue 461
 
@@ -865,6 +941,7 @@ def test_agm():
     assert agm(1,j).ae(0.599070117367796104+0.599070117367796104j)
     assert agm(2) == agm(1,2)
     assert agm(-3,4).ae(0.63468509766550907+1.3443087080896272j)
+    assert agm(1j,2j) == +agm(1j,2j)  # issue 1158
 
 def test_gammainc():
     assert upper_gamma(2,5).ae(6*exp(-5))
@@ -891,6 +968,11 @@ def test_gammainc():
     assert upper_gamma(-2,-1).ae(1.7707229202810768576 - 1.5707963267948966192j)
     assert upper_gamma(-3,-1).ae(-1.4963349162467073643 + 0.5235987755982988731j)
     assert upper_gamma(-4,-1).ae(1.05365418617643814992 - 0.13089969389957471827j)
+    # issue 467
+    assert gammainc(3,0,-0.1).ae(-0.00035936171692220096)
+    assert gammainc(3,-0.1,0).ae(0.00035936171692220096)
+    assert gammainc(3,-0.1,0.1).ae(0.0006686678574515443)
+    assert gammainc(3,0,-0.1,regularized=True).ae(-0.00017968085846110048)
     # Regularized upper gamma
     assert isnan(gammainc(0, 0, regularized=True))
     assert gammainc(-1, 0, regularized=True) == inf
@@ -1071,6 +1153,15 @@ def test_incomplete_beta():
     assert betainc(-2,-3,0.5,0.75).ae(63.4305673311255413583969)
     assert betainc(4.5,0.5+2j,2.5,6).ae(0.2628801146130621387903065 + 0.5162565234467020592855378j)
     assert betainc(4,5,0,6).ae(90747.77142857142857142857)
+    # pole at a = 0 when either integration limit is 0 (issue 567)
+    pytest.raises(ValueError, lambda: betainc(0, 0, 0, 5))
+    pytest.raises(ValueError, lambda: betainc(0, 0, 5, 0))
+    pytest.raises(ValueError, lambda: betainc(0, 2, 0, 0.5))
+    pytest.raises(ValueError, lambda: betainc(0, 2, 0.3, 0))
+    pytest.raises(ValueError, lambda: betainc(0, 2, 0, 0.5, regularized=True))
+    assert betainc(0, 2, 0, 0) == 0
+    # integral of (1-t)/t over [3/10, 1/2] = log(5/3) - 1/5
+    assert betainc(0, 2, 0.3, 0.5).ae(log(mpf(5)/3) - mpf(1)/5)
 
 def test_erf():
     assert erf(0) == 0
@@ -1146,6 +1237,18 @@ def test_pdf():
     assert ncdf(10) == 1
     # Verify that this is computed accurately
     assert (ncdf(-10)*10**24).ae(7.619853024160526)
+    # Deep tail: rounding error in (x-mu)/sigma used to be amplified
+    for x, mu, sigma in [(-10**5, 0, 1), (-10**7, 0, 1), (-10**7, 1, 3)]:
+        with mp.workdps(60):
+            ref = ncdf(x, mu, sigma)
+        assert abs(ncdf(x, mu, sigma)/ref - 1) < 1e-14
+    # Far from mu: rounding error in (x-mu)/sigma used to be amplified.  The
+    # fractional part of x makes (x-mu)**2 inexact; for integer x it is exact.
+    for x, mu, sigma in [(1e5+0.1, 0, 1), (-1e7-0.1, 0, 1),
+                         (1e7+0.1, 1, 3)]:
+        with mp.workdps(60):
+            ref = npdf(x, mu, sigma)
+        assert abs(npdf(x, mu, sigma)/ref - 1) < 1e-14
 
 def test_lambertw():
     assert lambertw(0) == 0
@@ -1359,12 +1462,44 @@ def test_meijerg():
         assert x1.ae(x2)
         assert x1.ae(x3)
 
+def test_foxh():
+    # from Mathematica, https://reference.wolfram.com/language/ref/FoxH.html
+    assert foxh([[(mpf('1/2'),1)],[(mpf('1/3'),2)]],[[(mpf('1/4'),3)],[(pi,4)]],mpf('0.2')).ae(0.014549867809356231)
+    assert foxh([[(mpf('1/10'),(6,5)), (mpf('13/10'),1)],[(mpf('17/5'),2)]],[[(mpf('7/5'),2)],[(mpf('1/5'),1)]],mpf('0.2')).ae(0.27964621202572)
+    # Equivalent by definition
+    b = 1
+    B = 2
+    z = mpf('0.2')
+    x1 = mpf(1)/B * (z ** (mpf(b)/B)) * exp(-z ** (mpf(1)/B))
+    x2 = foxh([[],[]],[[(b,B)],[]],z)
+    x3 = meijerg([[],[]],[[b],[]],z,r=B)/B
+    assert x1.ae(x2)
+    assert x1.ae(x3)
+    # Test foxh with r != 1
+    x2 = foxh([[],[]],[[(b,B)],[]],z,r=3)
+    x3 = meijerg([[],[]],[[b],[]],z,r=(3*B))/B
+    assert x2.ae(x3)
+
 def test_appellf1():
     assert appellf1(2,-2,1,1,2,3).ae(-1.75)
     assert appellf1(2,1,-2,1,2,3).ae(-8)
     assert appellf1(2,1,-2,1,0.5,0.25).ae(1.5)
     assert appellf1(-2,1,3,2,3,3).ae(19)
     assert appellf1(1,2,3,4,0.5,0.125).ae( 1.53843285792549786518)
+
+def test_issue_633():
+    # appellf1(a, b1, b2, c, z, z) = hyp2f1(a, b1+b2, c, z), see
+    # https://functions.wolfram.com/07.36.03.0004.01; here
+    # hyp2f1(1, 2, 4, z) = 6*(1-z)*log(1-z)/z**3 + (6-3*z)/z**2 and
+    # hyp2f1(a, c, c, z) = (1-z)**(-a)
+    assert appellf1(1, 1, 1, 4, 1, 1).ae(3)
+    assert ae(fp.appellf1(1, 1, 1, 4, 1, 1), 3)
+    # with fixed precision, the double series is kept for |x| < 0.99
+    assert ae(fp.appellf1(0.5, 0.25, 0.75, 2.5, 0.81, 0.81), hyp2f1(0.5, 1, 2.5, 0.81))
+    for z in [0.9, 1.1]:
+        assert appellf1(1, 1, 1, 4, z, z).ae(6*(1-z)*log(1-z)/z**3 + (6-3*z)/z**2)
+    z = 0.5+0.5j
+    assert appellf1(0.5, 0.25, 0.75, 1, z, z).ae((1-z)**-0.5)
 
 def test_coulomb():
     # Note: most tests are doctests
@@ -1403,6 +1538,13 @@ def test_hypercomb_zero_pow():
     # check that 0^0 = 1
     assert hypercomb(lambda a: (([0],[a],[],[],[],[],0),), [0]) == 1
     assert meijerg([[-1.5],[]],[[0],[-0.75]],0).ae(1.4464090846320771425)
+
+def test_hypercomb_verbose(capsys):
+    assert hyp2f1(2, (1,2), 4, 5.75,
+                  verbose=True).ae(0.20830114243445386 - 0.84949627475332001j)
+    captured = capsys.readouterr()
+    assert captured.out.find("ENTERING hypercomb main loop") >= 0
+    assert captured.out.find("Evaluating term") >= 0
 
 def test_spherharm():
     t = 0.5; r = 0.25
@@ -1453,7 +1595,13 @@ def test_issue_239():
     x = ldexp(2476979795053773,-52)
     assert betainc(206, 385, 0, 0.55, 1).ae('0.99999999999999999999996570910644857895771110649954')
     mp.dps = 15
-    pytest.raises(ValueError, lambda: hyp2f1(-5,5,0.5,0.5))
+    expected_exc = ValueError
+    if platform.machine() == 's390x' and sys.version_info < (3, 14):
+        # This case has recursion depth beyond platform capabilities, that
+        # could be controlled with sys.setrecursionlimit().  See issue #1046
+        # for details.
+        expected_exc = RecursionError
+    pytest.raises(expected_exc, lambda: hyp2f1(-5,5,0.5,0.5))
 
 # Extra stress testing for Bessel functions
 # Reference zeros generated with the aid of scipy.special
@@ -2374,7 +2522,6 @@ ynp_small_zeros = \
 def test_bessel_zeros_extra():
     for v in range(V):
         for m in range(1,M+1):
-            print(v, m, "of", V, M)
             # Twice to test cache (if used)
             assert besseljzero(v,m).ae(jn_small_zeros[v][m-1])
             assert besseljzero(v,m).ae(jn_small_zeros[v][m-1])
@@ -2428,6 +2575,20 @@ def test_issue_473():
     assert mp.polylog(4, -mp.inf) == -mp.inf
     assert mp.polylog(5, -mp.inf) == -mp.inf
 
+def test_issue_1033():
+    assert isnan(mp.polylog(2, mp.inf))
+    assert isnan(mp.polylog(3, mp.inf))
+    assert mp.polylog(2, mp.inf).real == -mp.inf
+    assert mp.polylog(3, mp.inf).real == -mp.inf
+
+def test_polylog_order_one_small_argument():
+    # Li_1(z) = -log(1-z) = z + z**2/2 + O(z**3)
+    for z in [1e-20, -1e-20, 1e-10, 1e-20+1e-20j, 1e-10-1e-10j]:
+        v = polylog(1, z)
+        t = z + z**2/2 + z**3/3
+        assert abs(v.real - t.real) <= 4*eps*abs(t.real)
+        assert abs(v.imag - t.imag) <= 4*eps*abs(t.imag)
+
 def test_issue_634():
     assert mp.polylog(1+1e-15, -2).ae(mp.mpf('-1.09861228866811'))
 
@@ -2437,3 +2598,90 @@ def test_issue_908():
 def test_issue_637():
     assert hankel1(1, 1 + 30j).ae(-7.25495e-15 - 1.17346e-14j)
     assert hankel2(1, 1 - 30j).ae(-7.25495e-15 + 1.17346e-14j)
+
+def test_issue_991():
+    assert spherical_jn(0, 1.3).ae(0.74119860416707)
+    assert spherical_yn(0, 1.3).ae(-0.20576832971122)
+
+def test_issue_545():
+    x = 100+j
+    assert erfc(x).ae(mpc('8.634691205220881e-4346',
+                          '1.5120569745187501e-4345'))
+    assert erfc(-x).ae(mpc(2, '-1.5120569745187501e-4345'),
+                       rel_eps=mpf('1e-4346'))
+    assert erf(x).ae(mpc(1, '-1.5120569745187501e-4345'),
+                     rel_eps=mpf('1e-4346'))
+    assert erf(-x).ae(mpc(-1, '1.5120569745187501e-4345'),
+                      rel_eps=mpf('1e-4346'))
+
+def test_issue_459():
+    assert isnan(clsin(1, mp.inf))
+    assert isnan(clsin(2, mp.inf))
+    assert isnan(clsin(2, mp.nan))
+    assert isnan(polylog(-2, mp.nan))
+
+def test_issue_1099():
+    mp.dps = 200
+    z = mpf(1)/2809
+    a = mpc(mpf(1)/4, pi*32/log(53))
+    r1 = lerchphi(z, 2, a)
+    r2 = extradps(100)(lerchphi)(z, 2, a)
+    assert r1.ae(r2)
+
+def test_issue_252():
+    z, s, a = 2.5, 1.5, 4
+    e = 1/mpf(10**10)
+    # N[LerchPhi[5/2, 3/2, 4-10^-10], 17]
+    assert lerchphi(z, s,
+                    a - e).ae(mpc('-0.16723817353102306-0.08686834435129020j'))
+    # N[LerchPhi[5/2, 3/2, 4+10^-10], 17]
+    assert lerchphi(z, s,
+                    a + e).ae(mpc('-0.16723817351940769-0.08686834433537087j'))
+    # N[LerchPhi[5/2, 3/2, 4], 17]
+    assert lerchphi(z, s,
+                    a).ae(mpc('-0.16723817352521537-0.08686834434333054j'))
+    # N[LerchPhi[5/2+I/4, 2, 4], 17]
+    assert lerchphi(2.5+0.25j, 2,
+                    4).ae(mpc('-0.066397419699793568+0.076201248010951803j'))
+    # N[LerchPhi[1/4+I/2, 5/2, 4], 17]
+    assert lerchphi(0.25+0.5j, 2.5,
+                    4).ae(mpc('0.032357329026949928+0.010945877309574764j'))
+    # N[LerchPhi[3/4, 5/2, 4], 17]
+    assert lerchphi(0.75, 2.5, 4).ae(mpf('0.058457869546642472'))
+
+def test_issue_496():
+    assert fp.hyper([0], [0], 0.25) == 1
+    assert fp.hyper([0], [0], 0.5) == 1
+    assert fp.hyper([0], [0], 1.5) == 1
+    assert fp.hyper([2, 0], [0, 1], 2.5) == 1
+    assert fp.hyper([1, -1], [-2], 3) == 2.5
+    assert fp.hyp2f1(2, -1, -1, 3) == 7
+
+def test_issue_1142():
+    assert spherical_jn(8, 5).ae(+spherical_jn(8, -5))
+    assert spherical_jn(9, 5).ae(-spherical_jn(9, -5))
+
+def test_harmonic_small_argument():
+    # H(x) = zeta(2)*x - zeta(3)*x**2 + ...
+    for x in [1e-20, -1e-20, 1e-300, -1e-300]:
+        assert abs(harmonic(x)/(zeta(2)*x) - 1) < 1e-14
+    x = -4.846783575833982e-7
+    with mp.workdps(50):
+        ref = harmonic(x)
+    assert abs(harmonic(x)/ref - 1) < 1e-14
+    for z in [1e-20j, 1e-300j, 1e-5j, 1e-20 + 1e-20j, 1e-30 + 1e-5j,
+              -1e-5 + 1e-5j, 1e-5 + 1e-100j]:
+        with mp.workdps(50):
+            ref = sum((-1)**k*zeta(k)*mpc(z)**(k - 1) for k in range(2, 14))
+        r = harmonic(z)
+        assert abs(r.real/ref.real - 1) < 1e-14
+        assert abs(r.imag/ref.imag - 1) < 1e-14
+
+def test_hypsum_directed_rounding():
+    mp.rounding = 'f'
+    r1 = hyp0f1(1, 1)
+    mp.rounding = 'c'
+    r2 = hyp0f1(1, 1)
+    mp.rounding = 'n'
+    assert r1 < r2
+    assert r1 == hyp0f1(1, 1)

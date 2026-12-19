@@ -1,7 +1,7 @@
 from .functions import defun, defun_wrapped
 
 @defun
-def qp(ctx, a, q=None, n=None, **kwargs):
+def qp(ctx, a, q=None, n=None, *, maxterms=None):
     r"""
     Evaluates the q-Pochhammer symbol (or q-rising factorial)
 
@@ -27,7 +27,8 @@ def qp(ctx, a, q=None, n=None, **kwargs):
 
         >>> from mpmath import (mp, qp, fprod, limit, rf, taylor, findroot,
         ...                     diffun, mpf, jtheta, pi, root)
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> qp(2,3,5)
         -725305.0
         >>> fprod(1-2*3**k for k in range(5))
@@ -97,7 +98,8 @@ def qp(ctx, a, q=None, n=None, **kwargs):
             raise ValueError("q-function only defined for |q| < 1")
         elif q == 0:
             return ctx.one - a
-    maxterms = kwargs.get('maxterms', 50*ctx.prec)
+    if maxterms is None:
+        maxterms = 50*ctx.prec
     if infinite and same:
         # Euler's pentagonal theorem
         def terms():
@@ -106,7 +108,7 @@ def qp(ctx, a, q=None, n=None, **kwargs):
             k = 1
             x1 = q
             x2 = q**2
-            while 1:
+            while True:
                 yield (-1)**k * x1
                 yield (-1)**k * x2
                 x1 *= q**(3*k+1)
@@ -119,7 +121,7 @@ def qp(ctx, a, q=None, n=None, **kwargs):
     def factors():
         k = 0
         r = ctx.one
-        while 1:
+        while True:
             yield 1 - a*r
             r *= q
             k += 1
@@ -130,7 +132,7 @@ def qp(ctx, a, q=None, n=None, **kwargs):
     return ctx.mul_accurately(factors)
 
 @defun_wrapped
-def qgamma(ctx, z, q, **kwargs):
+def qgamma(ctx, z, q, *, maxterms=None):
     r"""
     Evaluates the q-gamma function
 
@@ -144,7 +146,8 @@ def qgamma(ctx, z, q, **kwargs):
     Evaluation for real and complex arguments::
 
         >>> from mpmath import mp, qgamma, mpf
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> qgamma(4,0.75)
         4.046875
         >>> qgamma(6,6)
@@ -165,11 +168,11 @@ def qgamma(ctx, z, q, **kwargs):
     """
     if abs(q) > 1:
         return ctx.qgamma(z,1/q)*q**((z-2)*(z-1)*0.5)
-    return ctx.qp(q, q, None, **kwargs) / \
-        ctx.qp(q**z, q, None, **kwargs) * (1-q)**(1-z)
+    return ctx.qp(q, q, None, maxterms=maxterms) / \
+        ctx.qp(q**z, q, None, maxterms=maxterms) * (1-q)**(1-z)
 
 @defun_wrapped
-def qfac(ctx, z, q, **kwargs):
+def qfac(ctx, z, q, *, maxterms=None):
     r"""
     Evaluates the q-factorial,
 
@@ -186,7 +189,8 @@ def qfac(ctx, z, q, **kwargs):
     **Examples**
 
         >>> from mpmath import mp, qfac
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> qfac(0,0)
         1.0
         >>> qfac(4,3)
@@ -197,13 +201,13 @@ def qfac(ctx, z, q, **kwargs):
         (0.4370556551322672478613695 + 0.2609739839216039203708921j)
 
     """
-    if ctx.isint(z) and ctx._re(z) > 0:
-        n = int(ctx._re(z))
-        return ctx.qp(q, q, n, **kwargs) / (1-q)**n
-    return ctx.qgamma(z+1, q, **kwargs)
+    if ctx.isint(z) and z.real > 0:
+        n = int(z.real)
+        return ctx.qp(q, q, n, maxterms=maxterms) / (1-q)**n
+    return ctx.qgamma(z+1, q, maxterms=maxterms)
 
 @defun
-def qhyper(ctx, a_s, b_s, q, z, **kwargs):
+def qhyper(ctx, a_s, b_s, q, z, *, maxterms=None):
     r"""
     Evaluates the basic hypergeometric series or hypergeometric q-series
 
@@ -226,7 +230,8 @@ def qhyper(ctx, a_s, b_s, q, z, **kwargs):
     Evaluation works for real and complex arguments::
 
         >>> from mpmath import qhyper, mp, nsum, qp, inf, j
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> qhyper([0.5], [2.25], 0.25, 4)
         -0.1975849091263356009534385
         >>> qhyper([0.5], [2.25], 0.25-0.25j, 4)
@@ -254,14 +259,15 @@ def qhyper(ctx, a_s, b_s, q, z, **kwargs):
     r = len(a_s)
     s = len(b_s)
     d = 1+s-r
-    maxterms = kwargs.get('maxterms', 50*ctx.prec)
+    if maxterms is None:
+        maxterms = 50*ctx.prec
     def terms():
         t = ctx.one
         yield t
         qk = 1
         k = 0
         x = 1
-        while 1:
+        while True:
             for a in a_s:
                 p = 1 - a*qk
                 t *= p

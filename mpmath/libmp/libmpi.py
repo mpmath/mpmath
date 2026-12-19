@@ -5,7 +5,7 @@ Computational functions for interval arithmetic.
 from .backend import MPZ_ONE
 from .gammazeta import mpc_loggamma, mpf_gamma, mpf_loggamma, mpf_rgamma
 from .libelefun import (mod_pi2, mpf_atan, mpf_atan2, mpf_cos_sin, mpf_exp,
-                        mpf_log, mpf_pi, mpf_sqrt)
+                        mpf_ln, mpf_pi, mpf_sqrt)
 from .libmpf import (dps_to_prec, fhalf, finf, fnan, fninf, fnone, fone,
                      from_float, from_int, from_man_exp, from_str, fzero,
                      mpf_abs, mpf_add, mpf_div, mpf_ge, mpf_gt, mpf_le, mpf_lt,
@@ -17,7 +17,7 @@ from .libmpf import (dps_to_prec, fhalf, finf, fnan, fninf, fnone, fone,
 def mpi_str(s, prec):
     sa, sb = s
     dps = prec_to_dps(prec) + 5
-    return "[%s, %s]" % (to_str(sa, dps), to_str(sb, dps))
+    return f"[{to_str(sa, dps)}, {to_str(sb, dps)}]"
     #dps = prec_to_dps(prec)
     #m = mpi_mid(s, prec)
     #d = mpf_shift(mpi_delta(s, 20), -1)
@@ -273,8 +273,8 @@ def mpi_exp(s, prec):
 def mpi_log(s, prec):
     sa, sb = s
     # log is monotonic
-    a = mpf_log(sa, prec, round_floor)
-    b = mpf_log(sb, prec, round_ceiling)
+    a = mpf_ln(sa, prec, round_floor)
+    b = mpf_ln(sb, prec, round_ceiling)
     return a, b
 
 def mpi_sqrt(s, prec):
@@ -458,7 +458,7 @@ def mpi_from_str(s, prec):
         x are shared digits, y and z are unequal digits, e is the exponent.
 
     """
-    e = ValueError("Improperly formed interval number '%s'" % s)
+    e = ValueError(f"Improperly formed interval number '{s}'")
     s = s.replace(" ", "")
     wp = prec + 20
     if "+-" in s:
@@ -595,7 +595,7 @@ def mpi_to_str(x, dps, use_spaces=True, brackets='[]', mode='brackets', error_dp
         else:
             s = br1 + 'e'.join(a) + ',' + sp + 'e'.join(b) + br2
     else:
-        raise ValueError("'%s' is unknown mode for printing mpi" % mode)
+        raise ValueError(f"'{mode}' is unknown mode for printing mpi")
     return s
 
 def mpci_add(x, y, prec):
@@ -703,7 +703,9 @@ def mpi_atan2(y, x, prec):
     if ya == yb == fzero:
         if mpf_ge(xa, fzero):
             return mpi_zero
-        return mpi_pi(prec)
+        if mpf_lt(xb, fzero):
+            return mpi_pi(prec)
+        return fzero, mpf_pi(prec, round_ceiling)
     # Right half-plane
     if mpf_ge(xa, fzero):
         if mpf_ge(ya, fzero):

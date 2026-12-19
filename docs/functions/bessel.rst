@@ -33,6 +33,15 @@ Hankel functions
 .. autofunction:: mpmath.hankel2
 
 
+Spherical Bessel functions
+..........................
+
+.. autofunction:: mpmath.spherical_jn
+.. autofunction:: mpmath.spherical_yn
+.. autofunction:: mpmath.spherical_in
+.. autofunction:: mpmath.spherical_kn
+
+
 Kelvin functions
 ................
 
@@ -85,9 +94,9 @@ Coulomb wave functions
 Confluent U and Whittaker functions
 ...................................
 
-.. autofunction:: mpmath.hyperu(a, b, z)
-.. autofunction:: mpmath.whitm(k,m,z)
-.. autofunction:: mpmath.whitw(k,m,z)
+.. autofunction:: mpmath.hyperu
+.. autofunction:: mpmath.whitm
+.. autofunction:: mpmath.whitw
 
 
 Parabolic cylinder functions

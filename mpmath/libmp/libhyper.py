@@ -9,18 +9,18 @@ import math
 
 from .backend import MPZ, MPZ_ONE, MPZ_ZERO
 from .gammazeta import euler_fixed, mpf_euler, mpf_gamma_int
-from .libelefun import (agm_fixed, mpf_cos_sin, mpf_exp, mpf_log, mpf_pi,
+from .libelefun import (agm_fixed, mpf_cos_sin, mpf_exp, mpf_ln, mpf_pi,
                         mpf_sin, mpf_sqrt, pi_fixed)
 from .libintmath import ifac, sqrt_fixed
 from .libmpc import (complex_int_pow, mpc_abs, mpc_add, mpc_add_mpf, mpc_div,
-                     mpc_exp, mpc_is_infnan, mpc_log, mpc_mpf_div, mpc_mul,
+                     mpc_exp, mpc_is_infnan, mpc_ln, mpc_mpf_div, mpc_mul,
                      mpc_neg, mpc_one, mpc_pos, mpc_shift, mpc_sqrt, mpc_sub,
                      mpc_zero)
 from .libmpf import (ComplexResult, finf, fnan, fninf, fnone, fone, from_int,
                      from_man_exp, from_rational, ftwo, fzero, mpf_abs,
                      mpf_add, mpf_div, mpf_le, mpf_lt, mpf_min_max, mpf_mul,
                      mpf_neg, mpf_perturb, mpf_pos, mpf_pow_int, mpf_shift,
-                     mpf_sign, mpf_sqrt, mpf_sub, negative_rnd, round_fast,
+                     mpf_sign, mpf_sqrt, mpf_sub, negative_rnd, round_down,
                      to_fixed, to_int)
 
 
@@ -54,7 +54,7 @@ def make_hyp_summator(key):
     p, q, param_types, ztype = key
 
     pstring = "".join(param_types)
-    fname = "hypsum_%i_%i_%s_%s_%s" % (p, q, pstring[:p], pstring[p:], ztype)
+    fname = f"hypsum_{p}_{q}_{pstring[:p]}_{pstring[p:]}_{ztype}"
     #print "generating hypsum", fname
 
     have_complex_param = 'C' in param_types
@@ -108,22 +108,22 @@ def make_hyp_summator(key):
         W = ["A", "B"][i >= p]
         if flag == 'Z':
             ([aint,bint][i >= p]).append(i)
-            add("%sINT_%i = coeffs[%i]" % (W, i, i))
+            add(f"{W}INT_{i} = coeffs[{i}]")
         elif flag == 'Q':
             ([arat,brat][i >= p]).append(i)
-            add("%sP_%i, %sQ_%i = coeffs[%i].numerator, coeffs[%i].denominator" % (W, i, W, i, i, i))
+            add(f"{W}P_{i}, {W}Q_{i} = coeffs[{i}].numerator, coeffs[{i}].denominator")
         elif flag == 'R':
             ([areal,breal][i >= p]).append(i)
-            add("xsign, xm, xe, xbc = coeffs[%i]._mpf_" % i)
+            add(f"xsign, xm, xe, xbc = coeffs[{i}]._mpf_")
             add("if xsign: xm = -xm")
             add("offset = xe + wp")
             add("if offset >= 0:")
-            add("    %sREAL_%i = xm << offset" % (W, i))
+            add(f"    {W}REAL_{i} = xm << offset")
             add("else:")
-            add("    %sREAL_%i = xm >> (-offset)" % (W, i))
+            add(f"    {W}REAL_{i} = xm >> (-offset)")
         elif flag == 'C':
             ([acomplex,bcomplex][i >= p]).append(i)
-            add("__re, __im = coeffs[%i]._mpc_" % i)
+            add(f"__re, __im = coeffs[{i}]._mpc_")
             add("xsign, xm, xe, xbc = __re")
             add("if xsign: xm = -xm")
             add("ysign, ym, ye, ybc = __im")
@@ -131,14 +131,14 @@ def make_hyp_summator(key):
 
             add("offset = xe + wp")
             add("if offset >= 0:")
-            add("    %sCRE_%i = xm << offset" % (W, i))
+            add(f"    {W}CRE_{i} = xm << offset")
             add("else:")
-            add("    %sCRE_%i = xm >> (-offset)" % (W, i))
+            add(f"    {W}CRE_{i} = xm >> (-offset)")
             add("offset = ye + wp")
             add("if offset >= 0:")
-            add("    %sCIM_%i = ym << offset" % (W, i))
+            add(f"    {W}CIM_{i} = ym << offset")
             add("else:")
-            add("    %sCIM_%i = ym >> (-offset)" % (W, i))
+            add(f"    {W}CIM_{i} = ym >> (-offset)")
         else:
             raise ValueError
 
@@ -183,10 +183,10 @@ def make_hyp_summator(key):
         # TODO: when there are several real parameters and just a few complex
         # (maybe just the complex argument), we only need to do about
         # half as many ops if we accumulate the real factor in a single real variable
-        for k in range(cancellable_real): add("    PRE = PRE * AREAL_%i // BREAL_%i" % (areal[k], breal[k]))
+        for k in range(cancellable_real): add(f"    PRE = PRE * AREAL_{areal[k]} // BREAL_{breal[k]}")
         for i in noncancellable_real_num: add("    PRE = (PRE * AREAL_#) >> wp".replace("#", str(i)))
         for i in noncancellable_real_den: add("    PRE = (PRE << wp) // BREAL_#".replace("#", str(i)))
-        for k in range(cancellable_real): add("    PIM = PIM * AREAL_%i // BREAL_%i" % (areal[k], breal[k]))
+        for k in range(cancellable_real): add(f"    PIM = PIM * AREAL_{areal[k]} // BREAL_{breal[k]}")
         for i in noncancellable_real_num: add("    PIM = (PIM * AREAL_#) >> wp".replace("#", str(i)))
         for i in noncancellable_real_den: add("    PIM = (PIM << wp) // BREAL_#".replace("#", str(i)))
 
@@ -220,7 +220,7 @@ def make_hyp_summator(key):
             add("    PIM = (im << wp) // mag".replace("#", str(i)))
 
     else:
-        for k in range(cancellable_real): add("    PRE = PRE * AREAL_%i // BREAL_%i" % (areal[k], breal[k]))
+        for k in range(cancellable_real): add(f"    PRE = PRE * AREAL_{areal[k]} // BREAL_{breal[k]}")
         for i in noncancellable_real_num: add("    PRE = (PRE * AREAL_#) >> wp".replace("#", str(i)))
         for i in noncancellable_real_den: add("    PRE = (PRE << wp) // BREAL_#".replace("#", str(i)))
         if multiplier:
@@ -256,8 +256,8 @@ def make_hyp_summator(key):
     for i in bcomplex: add("    BCRE_# += one".replace("#", str(i)))
 
     if have_complex:
-        add("a = from_man_exp(SRE, -wp, prec, 'n')")
-        add("b = from_man_exp(SIM, -wp, prec, 'n')")
+        add("a = from_man_exp(SRE, -wp, prec, rnd)")
+        add("b = from_man_exp(SIM, -wp, prec, rnd)")
 
         add("if SRE:")
         add("    if SIM:")
@@ -271,7 +271,7 @@ def make_hyp_summator(key):
 
         add("return (a, b), True, magn")
     else:
-        add("a = from_man_exp(SRE, -wp, prec, 'n')")
+        add("a = from_man_exp(SRE, -wp, prec, rnd)")
 
         add("if SRE:")
         add("    magn = a[2]+a[3]")
@@ -281,7 +281,8 @@ def make_hyp_summator(key):
         add("return a, False, magn")
 
     source = "\n".join(("    " + line) for line in source)
-    source = ("def %s(coeffs, z, prec, wp, epsshift, magnitude_check, **kwargs):\n" % fname) + source
+    source = (f"def {fname}(coeffs, z, prec, rnd, "
+              "wp, epsshift, magnitude_check, **kwargs):\n") + source
 
     namespace = {}
 
@@ -300,7 +301,7 @@ def make_hyp_summator(key):
 # TODO: mpf_erf should call mpf_erfc when appropriate (currently
 #    only the converse delegation is implemented)
 
-def mpf_erf(x, prec, rnd=round_fast):
+def mpf_erf(x, prec, rnd=round_down):
     sign, man, exp, bc = x
     if not man:
         if x == fzero: return fzero
@@ -351,7 +352,7 @@ def erfc_check_series(x, prec):
         return True
     return False
 
-def mpf_erfc(x, prec, rnd=round_fast):
+def mpf_erfc(x, prec, rnd=round_down):
     sign, man, exp, bc = x
     if not man:
         if x == fzero: return fone
@@ -373,7 +374,7 @@ def mpf_erfc(x, prec, rnd=round_fast):
     term_prev = 0
     t = (2 * to_fixed(x, wp) ** 2) >> wp
     k = 1
-    while 1:
+    while True:
         term = ((term * (2*k - 1)) << wp) // t
         if k > 4 and term > term_prev or not term:
             break
@@ -449,7 +450,7 @@ def complex_ei_asymptotic(zre, zim, prec):
             raise NoConvergence
     return sre, sim
 
-def mpf_ei(x, prec, rnd=round_fast, e1=False):
+def mpf_ei(x, prec, rnd=round_down, e1=False):
     if e1:
         x = mpf_neg(x)
     sign, man, exp, bc = x
@@ -480,7 +481,7 @@ def mpf_ei(x, prec, rnd=round_fast, e1=False):
             u = to_fixed(x, wp)
             v = ei_taylor(u, wp) + euler_fixed(wp)
             t1 = from_man_exp(v,-wp)
-            t2 = mpf_log(xabs,wp)
+            t2 = mpf_ln(xabs,wp)
             v = mpf_add(t1, t2, prec, rnd)
     else:
         if x == fzero: v = fninf
@@ -491,7 +492,7 @@ def mpf_ei(x, prec, rnd=round_fast, e1=False):
         v = mpf_neg(v)
     return v
 
-def mpc_ei(z, prec, rnd=round_fast, e1=False):
+def mpc_ei(z, prec, rnd=round_down, e1=False):
     if e1:
         z = mpc_neg(z)
     a, b = z
@@ -548,21 +549,21 @@ def mpc_ei(z, prec, rnd=round_fast, e1=False):
     vre += euler_fixed(wp)
     v = from_man_exp(vre,-wp), from_man_exp(vim,-wp)
     if e1:
-        u = mpc_log(mpc_neg(z),wp)
+        u = mpc_ln(mpc_neg(z),wp)
     else:
-        u = mpc_log(z,wp)
+        u = mpc_ln(z,wp)
     v = mpc_add(v, u, prec, rnd)
     if e1:
         v = mpc_neg(v)
     return v
 
-def mpf_e1(x, prec, rnd=round_fast):
+def mpf_e1(x, prec, rnd=round_down):
     return mpf_ei(x, prec, rnd, True)
 
-def mpc_e1(x, prec, rnd=round_fast):
+def mpc_e1(x, prec, rnd=round_down):
     return mpc_ei(x, prec, rnd, True)
 
-def mpf_expint(n, x, prec, rnd=round_fast, gamma=False):
+def mpf_expint(n, x, prec, rnd=round_down, gamma=False):
     """
     E_n(x), n an integer, x real
 
@@ -728,7 +729,7 @@ def mpc_ci_si_taylor(re, im, wp, which=0):
         k += 2
     return from_man_exp(sre, -wp), from_man_exp(sim, -wp)
 
-def mpf_ci_si(x, prec, rnd=round_fast, which=2):
+def mpf_ci_si(x, prec, rnd=round_down, which=2):
     """
     Calculation of Ci(x), Si(x) for real x.
 
@@ -761,7 +762,7 @@ def mpf_ci_si(x, prec, rnd=round_fast, which=2):
         if which != 1:
             y = mpf_euler(wp)
             xabs = mpf_abs(x)
-            ci = mpf_add(y, mpf_log(xabs, wp), prec, rnd)
+            ci = mpf_add(y, mpf_ln(xabs, wp), prec, rnd)
         return ci, si
     # For huge x: Ci(x) ~ sin(x)/x, Si(x) ~ pi/2
     elif mag > wp:
@@ -786,7 +787,7 @@ def mpf_ci_si(x, prec, rnd=round_fast, which=2):
         if which != 1:
             ci = mpf_ci_si_taylor(x, wp, 0)
             ci = mpf_add(ci, mpf_euler(wp), wp)
-            ci = mpf_add(ci, mpf_log(mpf_abs(x), wp), prec, rnd)
+            ci = mpf_add(ci, mpf_ln(mpf_abs(x), wp), prec, rnd)
         return ci, si
     x = mpf_abs(x)
     # Case 2: asymptotic series for x >> 1
@@ -821,15 +822,15 @@ def mpf_ci_si(x, prec, rnd=round_fast, which=2):
         ci = mpf_sub(mpf_mul(sin, s1), mpf_mul(cos, s2), prec, rnd)
     return ci, si
 
-def mpf_ci(x, prec, rnd=round_fast):
+def mpf_ci(x, prec, rnd=round_down):
     if mpf_sign(x) < 0:
         raise ComplexResult
     return mpf_ci_si(x, prec, rnd, 0)[0]
 
-def mpf_si(x, prec, rnd=round_fast):
+def mpf_si(x, prec, rnd=round_down):
     return mpf_ci_si(x, prec, rnd, 1)[1]
 
-def mpc_ci(z, prec, rnd=round_fast):
+def mpc_ci(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         ci = mpf_ci_si(re, prec, rnd, 0)[0]
@@ -839,10 +840,10 @@ def mpc_ci(z, prec, rnd=round_fast):
     wp = prec + 20
     cre, cim = mpc_ci_si_taylor(re, im, wp, 0)
     cre = mpf_add(cre, mpf_euler(wp), wp)
-    ci = mpc_add((cre, cim), mpc_log(z, wp), prec, rnd)
+    ci = mpc_add((cre, cim), mpc_ln(z, wp), prec, rnd)
     return ci
 
-def mpc_si(z, prec, rnd=round_fast):
+def mpc_si(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         return (mpf_ci_si(re, prec, rnd, 1)[1], fzero)
@@ -882,7 +883,8 @@ def mpc_si(z, prec, rnd=round_fast):
 # TODO: recompute at higher precision if the fixed-point mantissa
 # is very small
 
-def mpf_besseljn(n, x, prec, rounding=round_fast):
+def mpf_besseljn(n, x, prec, rnd=round_down):
+    origprec = prec
     prec += 50
     negate = n < 0 and n & 1
     mag = x[2]+x[3]
@@ -903,9 +905,9 @@ def mpf_besseljn(n, x, prec, rounding=round_fast):
         k += 1
     if negate:
         s = -s
-    return from_man_exp(s, -wp, prec, rounding)
+    return from_man_exp(s, -wp, origprec, rnd)
 
-def mpc_besseljn(n, z, prec, rounding=round_fast):
+def mpc_besseljn(n, z, prec, rnd=round_down):
     negate = n < 0 and n & 1
     n = abs(n)
     origprec = prec
@@ -937,11 +939,11 @@ def mpc_besseljn(n, z, prec, rounding=round_fast):
     if negate:
         sre = -sre
         sim = -sim
-    re = from_man_exp(sre, -prec, origprec, rounding)
-    im = from_man_exp(sim, -prec, origprec, rounding)
+    re = from_man_exp(sre, -prec, origprec, rnd)
+    im = from_man_exp(sim, -prec, origprec, rnd)
     return (re, im)
 
-def mpf_agm(a, b, prec, rnd=round_fast):
+def mpf_agm(a, b, prec, rnd=round_down):
     """
     Computes the arithmetic-geometric mean agm(a,b) for
     nonnegative mpf values a, b.
@@ -1000,14 +1002,14 @@ def mpf_agm(a, b, prec, rnd=round_fast):
     g = agm_fixed(af, bf, wp)
     return from_man_exp(g, -wp-n, prec, rnd)
 
-def mpf_agm1(a, prec, rnd=round_fast):
+def mpf_agm1(a, prec, rnd=round_down):
     """
     Computes the arithmetic-geometric mean agm(1,a) for a nonnegative
     mpf value a.
     """
     return mpf_agm(fone, a, prec, rnd)
 
-def mpc_agm(a, b, prec, rnd=round_fast):
+def mpc_agm(a, b, prec, rnd=round_down):
     """
     Complex AGM.
 
@@ -1024,19 +1026,19 @@ def mpc_agm(a, b, prec, rnd=round_fast):
         return fzero, fzero
     wp = prec+20
     eps = mpf_shift(fone, -wp+10)
-    while 1:
+    while True:
         a1 = mpc_shift(mpc_add(a, b, wp), -1)
         b1 = mpc_sqrt(mpc_mul(a, b, wp), wp)
         a, b = a1, b1
         size = mpf_min_max([mpc_abs(a,10), mpc_abs(b,10)])[1]
         err = mpc_abs(mpc_sub(a, b, 10), 10)
         if size == fzero or mpf_lt(err, mpf_mul(eps, size)):
-            return a
+            return mpc_pos(a, prec, rnd)
 
-def mpc_agm1(a, prec, rnd=round_fast):
+def mpc_agm1(a, prec, rnd=round_down):
     return mpc_agm(mpc_one, a, prec, rnd)
 
-def mpf_ellipk(x, prec, rnd=round_fast):
+def mpf_ellipk(x, prec, rnd=round_down):
     if not x[1]:
         if x == fzero:
             return mpf_shift(mpf_pi(prec, rnd), -1)
@@ -1056,7 +1058,7 @@ def mpf_ellipk(x, prec, rnd=round_fast):
     r = mpf_div(mpf_pi(wp), v, prec, rnd)
     return mpf_shift(r, -1)
 
-def mpc_ellipk(z, prec, rnd=round_fast):
+def mpc_ellipk(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         if re == finf:
@@ -1069,7 +1071,7 @@ def mpc_ellipk(z, prec, rnd=round_fast):
     r = mpc_mpf_div(mpf_pi(wp), v, prec, rnd)
     return mpc_shift(r, -1)
 
-def mpf_ellipe(x, prec, rnd=round_fast):
+def mpf_ellipe(x, prec, rnd=round_down):
     # http://functions.wolfram.com/EllipticIntegrals/
     # EllipticK/20/01/0001/
     # E = (1-m)*(K'(m)*2*m + K(m))
@@ -1099,7 +1101,7 @@ def mpf_ellipe(x, prec, rnd=round_fast):
     b = mpf_mul(Kdiff, mpf_shift(x,1), wp)
     return mpf_mul(t, mpf_add(K, b), prec, rnd)
 
-def mpc_ellipe(z, prec, rnd=round_fast):
+def mpc_ellipe(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         if re == finf:

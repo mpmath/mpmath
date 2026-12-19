@@ -2,23 +2,31 @@ from .functions import defun, defun_wrapped
 
 @defun_wrapped
 def _erf_complex(ctx, z):
-    z2 = ctx.square_exp_arg(z, -1)
-    #z2 = -z**2
-    v = (2/ctx.sqrt(ctx.pi))*z * ctx.hyp1f1((1,2),(3,2), z2)
-    if not ctx._re(z):
-        v = ctx._im(v)*ctx.j
+    re_z = ctx.re(z)
+    if re_z > 2:
+        nz = ctx.fneg(z, exact=True)
+        v = ctx._erf_complex(nz)
+        return ctx.fneg(v, exact=True)
+    elif re_z < -2:
+        v = ctx._erfc_complex(ctx.fneg(z, exact=True)) - 1
+    else:
+        z2 = ctx.square_exp_arg(z, -1)
+        v = (2/ctx.sqrt(ctx.pi))*z * ctx.hyp1f1((1,2),(3,2), z2)
+    if not re_z:
+        v = v.imag*ctx.j
     return v
 
 @defun_wrapped
 def _erfc_complex(ctx, z):
-    if ctx.re(z) > 2:
+    re_z = ctx.re(z)
+    if re_z > 2:
         z2 = ctx.square_exp_arg(z)
         nz2 = ctx.fneg(z2, exact=True)
         v = ctx.exp(nz2)/ctx.sqrt(ctx.pi) * ctx.hyperu((1,2),(1,2), z2)
     else:
         v = 1 - ctx._erf_complex(z)
-    if not ctx._re(z):
-        v = 1+ctx._im(v)*ctx.j
+    if not re_z:
+        v = 1+v.imag*ctx.j
     return v
 
 @defun
@@ -69,13 +77,13 @@ def erfi(ctx, z):
         return z
     z2 = ctx.square_exp_arg(z)
     v = (2/ctx.sqrt(ctx.pi)*z) * ctx.hyp1f1((1,2), (3,2), z2)
-    if not ctx._re(z):
-        v = ctx._im(v)*ctx.j
+    if not z.real:
+        v = v.imag*ctx.j
     return v
 
 @defun_wrapped
 def erfinv(ctx, x):
-    xre = ctx._re(x)
+    xre = x.real
     if (xre != x) or (xre < -1) or (xre > 1):
         return ctx.bad_domain("erfinv(x) is defined only for -1 <= x <= 1")
     x = xre
@@ -95,12 +103,25 @@ def erfinv(ctx, x):
 @defun_wrapped
 def npdf(ctx, x, mu=0, sigma=1):
     sigma = ctx.convert(sigma)
-    return ctx.exp(-(x-mu)**2/(2*sigma**2)) / (sigma*ctx.sqrt(2*ctx.pi))
+    a = (x-mu)/sigma
+    # exp(-a**2/2) amplifies the relative rounding error in a by about
+    # a**2, so recompute a with extra precision.
+    m = ctx.mag(a)
+    if m > 0 and not ctx.isinf(a):
+        ctx.prec += 2*m
+        a = (x-mu)/sigma
+    return ctx.exp(-a**2/2) / (sigma*ctx.sqrt(2*ctx.pi))
 
 @defun_wrapped
 def ncdf(ctx, x, mu=0, sigma=1):
     a = (x-mu)/(sigma*ctx.sqrt(2))
     if a < 0:
+        # erfc(-a) ~ exp(-a**2) amplifies the relative rounding error
+        # in a by about 2*a**2, so recompute a with extra precision.
+        m = ctx.mag(a)
+        if m > 0 and not ctx.isinf(a):
+            ctx.prec += 2*m
+            a = (x-mu)/(sigma*ctx.sqrt(2))
         return ctx.erfc(-a)/2
     else:
         return (1+ctx.erf(a))/2
@@ -109,6 +130,8 @@ def ncdf(ctx, x, mu=0, sigma=1):
 def betainc(ctx, a, b, x1=0, x2=1, regularized=False):
     if x1 == x2:
         v = ctx.zero
+    elif not a and (not x1 or not x2):
+        raise ValueError("betainc pole")
     elif not x1:
         if x1 == 0 and x2 == 1:
             v = ctx.beta(a, b)
@@ -241,8 +264,8 @@ def _gamma3(ctx, z, a, b, regularized=False):
         if ctx.mag(R) - max(ctx.mag(T1), ctx.mag(T2)) > -10:
             return R
         if not pole:
-            T1 = ctx.gammainc(z, 0, b, regularized=regularized)
-            T2 = ctx.gammainc(z, 0, a, regularized=regularized)
+            T1 = ctx.lower_gamma(z, b, regularized=regularized)
+            T2 = ctx.lower_gamma(z, a, regularized=regularized)
             R = T1 - T2
             # May be ok, but should probably at least print a warning
             # about possible cancellation
@@ -308,7 +331,7 @@ def _ei_generic(ctx, z):
             r = ctx.one/z
             v = ctx.exp(z)*ctx.hyper([1,1],[],r,
                 maxterms=ctx.prec, force_series=True)/z
-            im = ctx._im(z)
+            im = z.imag
             if im > 0:
                 v += ctx.pi*ctx.j
             if im < 0:
@@ -317,7 +340,7 @@ def _ei_generic(ctx, z):
         except ctx.NoConvergence:
             pass
     v = z*ctx.hyp2f2(1,1,2,2,z) + ctx.euler
-    if ctx._im(z):
+    if z.imag:
         v += 0.5*(ctx.log(z) - ctx.log(ctx.one/z))
     else:
         v += ctx.log(abs(z))
@@ -345,8 +368,8 @@ def _ci_generic(ctx, z):
     jz = ctx.fmul(ctx.j,z,exact=True)
     njz = ctx.fneg(jz,exact=True)
     v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
-    zreal = ctx._re(z)
-    zimag = ctx._im(z)
+    zreal = z.real
+    zimag = z.imag
     if zreal == 0:
         if zimag > 0: v += ctx.pi*0.5j
         if zimag < 0: v -= ctx.pi*0.5j
@@ -354,7 +377,7 @@ def _ci_generic(ctx, z):
         if zimag >= 0: v += ctx.pi*1j
         if zimag <  0: v -= ctx.pi*1j
     if ctx._is_real_type(z) and zreal > 0:
-        v = ctx._re(v)
+        v = v.real
     return v
 
 @defun
@@ -374,13 +397,13 @@ def _si_generic(ctx, z):
         jz = ctx.fmul(ctx.j,z,exact=True)
         njz = ctx.fneg(jz,exact=True)
         v = (-0.5j)*(ctx.ei(jz) - ctx.ei(njz))
-        zreal = ctx._re(z)
+        zreal = z.real
         if zreal > 0:
             v -= 0.5*ctx.pi
         if zreal < 0:
             v += 0.5*ctx.pi
         if ctx._is_real_type(z):
-            v = ctx._re(v)
+            v = v.real
         return v
     else:
         return z*ctx.hyp1f2((1,2),(3,2),(3,2),-0.25*z*z)
@@ -389,8 +412,8 @@ def _si_generic(ctx, z):
 def chi(ctx, z):
     nz = ctx.fneg(z, exact=True)
     v = 0.5*(ctx.ei(z) + ctx.ei(nz))
-    zreal = ctx._re(z)
-    zimag = ctx._im(z)
+    zreal = z.real
+    zimag = z.imag
     if zimag > 0:
         v += ctx.pi*0.5j
     elif zimag < 0:
@@ -405,7 +428,7 @@ def shi(ctx, z):
     if ctx.mag(z) >= -1:
         nz = ctx.fneg(z, exact=True)
         v = 0.5*(ctx.ei(z) - ctx.ei(nz))
-        zimag = ctx._im(z)
+        zimag = z.imag
         if zimag > 0: v -= 0.5j*ctx.pi
         if zimag < 0: v += 0.5j*ctx.pi
         return v
@@ -418,6 +441,11 @@ def fresnels(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return ctx.pi*z**3/6*ctx.hyp1f2((3,4),(3,2),(7,4),-ctx.pi**2*z**4/16)
 
 @defun_wrapped
@@ -426,4 +454,9 @@ def fresnelc(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return z*ctx.hyp1f2((1,4),(1,2),(5,4),-ctx.pi**2*z**4/16)

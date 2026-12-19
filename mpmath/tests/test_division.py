@@ -1,9 +1,10 @@
 from random import choice, randint, seed
 
 from mpmath import mpf
-from mpmath.libmp import (from_int, from_str, mpf_div, mpf_mul, mpf_rdiv_int,
-                          round_ceiling, round_down, round_floor,
-                          round_nearest, round_up, trailing)
+from mpmath.libmp import (from_int, from_str, mpf_div, mpf_mul, round_ceiling,
+                          round_down, round_floor, round_nearest, round_up)
+from mpmath.libmp.libintmath import trailing
+from mpmath.libmp.libmpf import mpf_rdiv_int
 
 
 def test_div_1_3():
@@ -83,7 +84,7 @@ def test_tight_integer_division():
         a = from_int(a); b = from_int(b); p = from_int(p)
         for mode in [round_floor, round_ceiling, round_down,
                      round_up, round_nearest]:
-            assert mpf_div(p, a, width, mode) == b
+            assert mpf_div(p, a, int(width), mode) == b
 
 
 def test_epsilon_rounding():
@@ -132,7 +133,17 @@ def test_mod():
     assert mpf('1.23e-1000000000') % 1 == mpf('1.23e-1000000000')
     # test __rmod__
     assert 3 % mpf('1.75') == 1.25
+    # test __rfloordiv__ and __rdivmod__, see issue 1264
+    assert 7 // mpf(2) == 3
+    assert 7.5 // mpf(2) == 3
+    assert divmod(7, mpf(2)) == (3, 1)
+    assert divmod(-7, mpf(2)) == (-4, 1)
 
 def test_div_negative_rnd_bug():
     assert (-3) / mpf('0.1531879017645047') == mpf('-19.583791966887116')
     assert mpf('-2.6342475750861301') / mpf('0.35126216427941814') == mpf('-7.4993775104985909')
+
+def test_issue_1225():
+    assert mpf_div(from_int(3), from_int(7), 0, "f") == (0, 439, -10, 9)
+    assert mpf_div(from_int(3), from_int(4), 0, "n") == (0, 3, -2, 2)
+    assert mpf_div(from_int(3), from_int(4), 0, "f") == (0, 3, -2, 2)

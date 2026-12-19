@@ -21,7 +21,7 @@ def stieltjes(ctx, n, a=1):
     def f(x):
         xa = x/a
         v = (xa-ctx.j)*ctx.ln(a-ctx.j*x)**n/(1+xa**2)/(ctx.exp(2*ctx.pi*x)-1)
-        return ctx._re(v) / mag
+        return v.real / mag
     orig = ctx.prec
     try:
         # Normalize integrand by approx. magnitude to
@@ -49,7 +49,7 @@ def siegeltheta(ctx, t, derivative=0):
         else:
             return ctx.zero
     if d == 0:
-        if ctx._im(t):
+        if t.imag:
             # XXX: cancellation occurs
             a = ctx.loggamma(0.25+0.5j*t)
             b = ctx.loggamma(0.25-0.5j*t)
@@ -57,20 +57,20 @@ def siegeltheta(ctx, t, derivative=0):
         else:
             if ctx.isinf(t):
                 return t
-            return ctx._im(ctx.loggamma(0.25+0.5j*t)) - ctx.ln(ctx.pi)/2*t
+            return ctx.loggamma(0.25+0.5j*t).imag - ctx.ln(ctx.pi)/2*t
     if d > 0:
         a = (-0.5j)**(d-1)*ctx.polygamma(d-1, 0.25-0.5j*t)
         b = (0.5j)**(d-1)*ctx.polygamma(d-1, 0.25+0.5j*t)
-        if ctx._im(t):
+        if t.imag:
             if d == 1:
                 return -0.5*ctx.log(ctx.pi)+0.25*(a+b)
             else:
                 return 0.25*(a+b)
         else:
             if d == 1:
-                return ctx._re(-0.5*ctx.log(ctx.pi)+0.25*(a+b))
+                return (-0.5*ctx.log(ctx.pi)+0.25*(a+b)).real
             else:
-                return ctx._re(0.25*(a+b))
+                return 0.25*(a+b).real
 
 @defun_wrapped
 def grampoint(ctx, n):
@@ -81,17 +81,17 @@ def grampoint(ctx, n):
 
 
 @defun_wrapped
-def siegelz(ctx, t, **kwargs):
-    d = int(kwargs.get("derivative", 0))
+def siegelz(ctx, t, *, derivative=0):
+    d = int(derivative)
     t = ctx.convert(t)
-    t1 = ctx._re(t)
-    t2 = ctx._im(t)
+    t1 = t.real
+    t2 = t.imag
     prec = ctx.prec
     try:
         if abs(t1) > 500*prec and t2**2 < t1:
             v = ctx.rs_z(t, d)
             if ctx._is_real_type(t):
-                return ctx._re(v)
+                return v.real
             return v
     except NotImplementedError:
         pass
@@ -102,7 +102,7 @@ def siegelz(ctx, t, **kwargs):
         v = e1*z
         ctx.prec=prec
         if ctx._is_real_type(t):
-            return ctx._re(v)
+            return v.real
         return +v
     z1 = ctx.zeta(0.5+ctx.j*t, derivative=1)
     theta1 = ctx.siegeltheta(t, derivative=1)
@@ -110,7 +110,7 @@ def siegelz(ctx, t, **kwargs):
         v =  ctx.j*e1*(z1+z*theta1)
         ctx.prec=prec
         if ctx._is_real_type(t):
-            return ctx._re(v)
+            return v.real
         return +v
     z2 = ctx.zeta(0.5+ctx.j*t, derivative=2)
     theta2 = ctx.siegeltheta(t, derivative=2)
@@ -122,7 +122,7 @@ def siegelz(ctx, t, **kwargs):
         v =  -e1*v
         ctx.prec = prec
         if ctx._is_real_type(t):
-            return ctx._re(v)
+            return v.real
         return +v
     ctx.prec += 10
     z3 = ctx.zeta(0.5+ctx.j*t, derivative=3)
@@ -135,7 +135,7 @@ def siegelz(ctx, t, **kwargs):
         v =  -ctx.j*e1*v
         ctx.prec = prec
         if ctx._is_real_type(t):
-            return ctx._re(v)
+            return v.real
         return +v
     z4 = ctx.zeta(0.5+ctx.j*t, derivative=4)
     theta4 = ctx.siegeltheta(t, derivative=4)
@@ -151,7 +151,7 @@ def siegelz(ctx, t, **kwargs):
         v =  e1*v
         ctx.prec = prec
         if ctx._is_real_type(t):
-            return ctx._re(v)
+            return v.real
         return +v
     if d > 4:
         h = lambda x: ctx.siegelz(x, derivative=4)
@@ -267,7 +267,7 @@ def primezeta(ctx, s):
             # zeta ~ 1+eps; need to set precision
             # to get logarithm accurately
             k = 0
-            while 1:
+            while True:
                 k += 1
                 u = ctx.moebius(k)
                 if not u:
@@ -361,7 +361,7 @@ def eulerpoly(ctx, n, z):
         t = ctx.one
         k = 0
         w = ctx.ldexp(1,n+2)
-        while 1:
+        while True:
             v = n-k+1
             if not v & 1:
                 yield (2-w)*ctx.bernoulli(v)*t
@@ -390,7 +390,7 @@ def polylog_series(ctx, s, z):
     l = ctx.zero
     k = 1
     zk = z
-    while 1:
+    while True:
         term = zk / k**s
         l += term
         if abs(term) < tol:
@@ -403,12 +403,12 @@ def polylog_continuation(ctx, n, z):
     if n < 0:
         return z*0
     if ctx._is_real_type(z) and ctx.isinf(z) and n > 0:
-        return ctx.ninf
+        return ctx.ninf if z < 0 else ctx.mpc(ctx.ninf, ctx.nan)
     twopij = 2j * ctx.pi
     a = -twopij**n/ctx.fac(n) * ctx.bernpoly(n, ctx.ln(z)/twopij)
     if ctx._is_real_type(z) and z < 0:
-        a = ctx._re(a)
-    if ctx._im(z) < 0 or (ctx._im(z) == 0 and ctx._re(z) >= 1):
+        a = a.real
+    if z.imag < 0 or (z.imag == 0 and z.real >= 1):
         a -= twopij*ctx.ln(z)**(n-1)/ctx.fac(n-1)
     return a
 
@@ -419,7 +419,7 @@ def polylog_unitcircle(ctx, n, z):
         logz = ctx.ln(z)
         logmz = ctx.one
         m = 0
-        while 1:
+        while True:
             if (n-m) != 1:
                 term = ctx.zeta(n-m) * logmz / ctx.fac(m)
                 if term and abs(term) < tol:
@@ -433,7 +433,7 @@ def polylog_unitcircle(ctx, n, z):
         logz = ctx.ln(z)
         logkz = ctx.one
         k = 0
-        while 1:
+        while True:
             b = ctx.bernoulli(k-n+1)
             if b:
                 term = b*logkz/(ctx.fac(k)*(k-n+1))
@@ -445,7 +445,7 @@ def polylog_unitcircle(ctx, n, z):
     else:
         raise ValueError
     if ctx._is_real_type(z) and z < 0:
-        l = ctx._re(l)
+        l = l.real
     return l
 
 def polylog_general(ctx, s, z):
@@ -462,7 +462,7 @@ def polylog_general(ctx, s, z):
     if ctx.isfinite(s):
         ctx.prec += max(0, -ctx.nint_distance(s)[1])
 
-    while 1:
+    while True:
         term = ctx.zeta(s-k) * t
         if not abs(term) >= ctx.eps:
             break
@@ -486,13 +486,17 @@ def polylog(ctx, s, z):
     if s == 0:
         return z/(1-z)
     if s == 1:
-        return -ctx.ln(1-z)
+        return -ctx.log1p(-z)
     if s == -1:
         return z/(1-z)**2
     if abs(z) <= 0.75 or (not ctx.isint(s) and abs(z) < 0.9):
         return polylog_series(ctx, s, z)
     if abs(z) >= 1.4 and ctx.isint(s):
         return (-1)**(s+1)*polylog_series(ctx, s, 1/z) + polylog_continuation(ctx, int(ctx.re(s)), z)
+    if ctx.isnan(z):
+        if ctx._is_real_type(z) and ctx.isnpint(s):
+            return ctx.nan
+        return ctx.mpc(ctx.nan, ctx.nan)
     if ctx.isint(s):
         return polylog_unitcircle(ctx, int(ctx.re(s)), z)
     return polylog_general(ctx, s, z)
@@ -524,9 +528,9 @@ def clcos(ctx, s, z, pi=False):
     return 0.5*(ctx.polylog(s,a) + ctx.polylog(s,b))
 
 @defun
-def altzeta(ctx, s, **kwargs):
+def altzeta(ctx, s, *, prec=None, dps=None, rounding=None):
     try:
-        return ctx._altzeta(s, **kwargs)
+        return ctx._altzeta(s, prec=prec, dps=dps, rounding=rounding)
     except NotImplementedError:
         return ctx._altzeta_generic(s)
 
@@ -537,22 +541,24 @@ def _altzeta_generic(ctx, s):
     return -ctx.powm1(2, 1-s) * ctx.zeta(s)
 
 @defun
-def zeta(ctx, s, a=1, derivative=0, method=None, **kwargs):
+def zeta(ctx, s, a=1, derivative=0, method=None, *, prec=None,
+         dps=None, rounding=None, verbose=False, maxprec=None):
     d = int(derivative)
     if a == 1 and not (d or method):
         try:
-            return ctx._zeta(s, **kwargs)
+            return ctx._zeta(s, prec=prec, dps=dps, rounding=rounding)
         except NotImplementedError:
             pass
     s = ctx.convert(s)
-    prec = ctx.prec
-    method = kwargs.get('method')
-    verbose = kwargs.get('verbose')
+    if prec is None:
+        prec = ctx.prec
+    if maxprec is None:
+        maxprec = 100*prec
     if (not s) and (not derivative):
         return ctx.mpf(0.5) - ctx._convert_param(a)[0]
     if a == 1 and method != 'euler-maclaurin':
-        im = abs(ctx._im(s))
-        re = abs(ctx._re(s))
+        im = abs(s.imag)
+        re = abs(s.real)
         #if (im < prec or method == 'borwein') and not derivative:
         #    try:
         #        if verbose:
@@ -567,7 +573,7 @@ def zeta(ctx, s, a=1, derivative=0, method=None, **kwargs):
             try:
                 if verbose:
                     print("zeta: Attempting to use the Riemann-Siegel algorithm")
-                return ctx.rs_zeta(s, derivative, **kwargs)
+                return +ctx.rs_zeta(s, derivative)
             except NotImplementedError:
                 if verbose:
                     print("zeta: Could not use the Riemann-Siegel algorithm")
@@ -586,12 +592,11 @@ def zeta(ctx, s, a=1, derivative=0, method=None, **kwargs):
         return 1/s
     if ctx.re(s) > 2*ctx.prec and a == 1 and not derivative:
         return ctx.one + ctx.power(2, -s)
-    return +ctx._hurwitz(s, a, d, **kwargs)
+    return +ctx._hurwitz(s, a, d, verbose=verbose, maxprec=maxprec)
 
 @defun
-def _hurwitz(ctx, s, a=1, d=0, **kwargs):
+def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
     prec = ctx.prec
-    verbose = kwargs.get('verbose')
     try:
         extraprec = 10
         ctx.prec += extraprec
@@ -612,19 +617,22 @@ def _hurwitz(ctx, s, a=1, d=0, **kwargs):
                 print("zeta: Reflection formula failed")
         if verbose:
             print("zeta: Using the Euler-Maclaurin algorithm")
-        while 1:
+        while True:
             ctx.prec = prec + extraprec
-            T1, T2 = _hurwitz_em(ctx, s, a, d, prec+10, verbose)
-            cancellation = ctx.mag(T1) - ctx.mag(T1+T2)
+            T1, total, largest = _hurwitz_em(ctx, s, a, d, prec+10, verbose)
+            # The terms of the direct sum can cancel each other inside T1,
+            # so include the largest term in the check.
+            largest = max(ctx.mag(T1), largest)
+            cancellation = largest - ctx.mag(total)
             if verbose:
                 print("Term 1:", T1)
-                print("Term 2:", T2)
+                print("Term 2:", total - T1)
                 print("Cancellation:", cancellation, "bits")
             if cancellation < extraprec:
-                return T1 + T2
+                return total
             else:
                 extraprec = max(2*extraprec, min(cancellation + 5, 100*prec))
-                if extraprec > kwargs.get('maxprec', 100*prec):
+                if extraprec > maxprec:
                     raise ctx.NoConvergence("zeta: too much cancellation")
     finally:
         ctx.prec = prec
@@ -677,13 +685,17 @@ def _hurwitz_em(ctx, s, a, d, prec, verbose):
     # Estimate number of terms for Euler-Maclaurin summation; could be improved
     M1 = 0
     M2 = prec // 3
+    # Shift the tail for negative a to the same starting range as for
+    # positive a, so the correction terms converge on the first pass.
+    if ctx.re(a) < 0:
+        M2 += int(ctx.ceil(-ctx.re(a)))  # x = a + M2 is in [prec/3, prec/3 + 1)
     N = M2
     lsum = 0
     # This speeds up the recurrence for derivatives
     if ctx.isint(s):
-        s = int(ctx._re(s))
+        s = int(s.real)
     s1 = s-1
-    while 1:
+    while True:
         # Truncated L-series
         l = ctx._zetasum(s, M1+a, M2-M1-1, [d])[0][0]
         #if d:
@@ -724,8 +736,16 @@ def _hurwitz_em(ctx, s, a, d, prec, verbose):
                 r *= rM2a
             t = ctx.fdot(U, logs) * r * ctx.bernoulli(j2)/(-fact)
             tailsum += t
-            if ctx.mag(t) < tol:
-                return lsum, (-1)**d * tailsum
+            # Stop when the term is small relative to the result, not in
+            # absolute terms: for tiny values (e.g. zeta(43, 305) ~ 1e-106)
+            # an absolute 2**-prec threshold is met by every correction term
+            # and the result is only accurate to a few digits.  The result,
+            # not tailsum, is the right scale: for negative s the direct sum
+            # and the tail cancel almost completely (zeta(-10.5, 1.7): lsum and
+            # tailsum are 1.35e17, the result 0.016).
+            total = lsum + (-1)**d * tailsum
+            if ctx.mag(t) < tol + ctx.mag(total):
+                return lsum, total, _hurwitz_largest(ctx, s, a, d, M2)
             fact *= (j2+1)*(j2+2)
         if verbose:
             print("Sum range:", M1, M2, "term magnitude", ctx.mag(t), "tolerance", tol)
@@ -734,6 +754,42 @@ def _hurwitz_em(ctx, s, a, d, prec, verbose):
             N += N//2
 
 
+def _hurwitz_largest(ctx, s, a, d, M):
+    """
+    Magnitude of the largest term (-log(a+k))**d * (a+k)**(-s), k in [0, M),
+    or -inf if the terms do not cancel.
+
+    For re(s) > 0, log|(a+k)**(-s)| has a single maximum at
+    re(a+k) = -im(s) im(a) / re(s) (for real a, the a+k closest to 0);
+    otherwise the largest term is at an end of the range. The log factor
+    is ignored when choosing k. See issue 1240.
+    """
+    re_s, im_s = ctx.re(s), ctx.im(s)
+    re_a, im_a = ctx.re(a), ctx.im(a)
+    if not im_s and not im_a and re_a > 0:
+        # Positive terms: no cancellation
+        return ctx.ninf
+    if re_s > 0:
+        # x = floor of the (real) index k of the maximum
+        x = ctx.floor(-im_s*im_a/re_s - re_a)
+        if x < 0 or x >= M-1:
+            # Outside the range
+            if not d:
+                # Evaluate the end
+                return ctx.mag((a if x < 0 else a + (M-1))**-s)
+            k = 0 if x < 0 else M-2
+        else:
+            k = int(x)
+        # Evaluate the two terms closest to the maximum
+        k1 = k+1
+    else:
+        k, k1 = 0, M-1
+    t = (a+k)**-s
+    t1 = (a+k1)**-s
+    if d:
+        t *= ctx.ln(a+k)**d
+        t1 *= ctx.ln(a+k1)**d
+    return max(ctx.mag(t), ctx.mag(t1))
 
 @defun
 def _zetasum(ctx, s, a, n, derivatives=[0], reflect=False):
@@ -872,10 +928,6 @@ def secondzeta_prime_term(ctx, s, a, **kwargs):
     return +totsum, err, n
 
 def secondzeta_exp_term(ctx, s, a):
-    if ctx.isint(s) and ctx.re(s) <= 0:
-        m = int(round(ctx.re(s)))
-        if not m & 1:
-            return ctx.mpf('-0.25')**(-m//2)
     tol = ctx.eps
     f = lambda n: (0.25*a)**n/((n+0.5*s)*ctx.fac(n))
     totsum = ctx.zero
@@ -927,7 +979,7 @@ def secondzeta_singular_term(ctx, s, a, **kwargs):
     return +st, err
 
 @defun
-def secondzeta(ctx, s, a = 0.015, **kwargs):
+def secondzeta(ctx, s, a = 0.015, *, verbose=False, error=False):
     r"""
     Evaluates the secondary zeta function `Z(s)`, defined for
     `\mathrm{Re}(s)>1` by
@@ -1012,19 +1064,17 @@ def secondzeta(ctx, s, a = 0.015, **kwargs):
 
     **References**
 
-    A. Voros, Zeta functions for the Riemann zeros, Ann. Institute Fourier,
-    53, (2003) 665--699.
+    * [Voros2003]_
+    * [Voros2009]_
 
-    A. Voros, Zeta functions over Zeros of Zeta Functions, Lecture Notes
-    of the Unione Matematica Italiana, Springer, 2009.
     """
     s = ctx.convert(s)
     a = ctx.convert(a)
     tol = ctx.eps
-    if ctx.isint(s) and ctx.re(s) <= 1:
+    if ctx.isnpint(s-1):
         if abs(s-1) < tol*1000:
             return ctx.inf
-        m = int(round(ctx.re(s)))
+        m = round(ctx.re(s))
         if m & 1:
             return ctx.inf
         else:
@@ -1041,7 +1091,7 @@ def secondzeta(ctx, s, a = 0.015, **kwargs):
         t3 = secondzeta_exp_term(ctx, s, a)
         err = r1+r2+r4
         t = t1-t2+t3-t4
-        if kwargs.get("verbose"):
+        if verbose:
             print('main term =', t1)
             print('    computed using', gt, 'zeros of zeta')
             print('prime term =', t2)
@@ -1050,7 +1100,7 @@ def secondzeta(ctx, s, a = 0.015, **kwargs):
             print('singular term =', t4)
     finally:
         ctx.prec = prec
-    if kwargs.get("error"):
+    if error:
         w = max(ctx.mag(abs(t)),0)
         err = max(err*2**w, ctx.eps*1.*2**w)
         return +t, err
@@ -1087,18 +1137,23 @@ def lerchphi(ctx, z, s, a):
 
         >>> from mpmath import (mp, lerchphi, catalan, diff, zeta, pi, log,
         ...                     atanh, sqrt, j, polylog)
-        >>> mp.dps = 25; mp.pretty = True
-        >>> lerchphi(-1,2,0.5); 4*catalan
+        >>> mp.dps = 25
+        >>> mp.pretty = True
+        >>> lerchphi(-1,2,0.5)
         3.663862376708876060218414
+        >>> 4*catalan
         3.663862376708876060218414
-        >>> diff(lerchphi, (-1,-2,1), (0,1,0)); 7*zeta(3)/(4*pi**2)
+        >>> diff(lerchphi, (-1,-2,1), (0,1,0))
         0.2131391994087528954617607
+        >>> 7*zeta(3)/(4*pi**2)
         0.2131391994087528954617607
-        >>> lerchphi(-4,1,1); log(5)/4
+        >>> lerchphi(-4,1,1)
         0.4023594781085250936501898
+        >>> log(5)/4
         0.4023594781085250936501898
-        >>> lerchphi(-3+2j,1,0.5); 2*atanh(sqrt(-3+2j))/sqrt(-3+2j)
+        >>> lerchphi(-3+2j,1,0.5)
         (1.142423447120257137774002 + 0.2118232380980201350495795j)
+        >>> 2*atanh(sqrt(-3+2j))/sqrt(-3+2j)
         (1.142423447120257137774002 + 0.2118232380980201350495795j)
 
     Evaluation works for complex arguments and `|z| \ge 1`::
@@ -1156,13 +1211,47 @@ def lerchphi(ctx, z, s, a):
             v += zpow / (a+n)**s
             zpow *= z
         return zpow * ctx.lerchphi(z,s, a+m) + v
-    g = ctx.ln(z)
-    v = 1/(2*a**s) + ctx.gammainc(1-s, -a*g) * (-g)**(s-1) / z**a
-    h = s / 2
-    r = 2*ctx.pi
-    f = lambda t: ctx.sin(s*ctx.atan(t/a)-t*g) / \
-        ((a**2+t**2)**h * ctx.expm1(r*t))
-    v += 2*ctx.quad(f, [0, ctx.inf])
-    if not ctx.im(z) and not ctx.im(s) and not ctx.im(a) and ctx.re(z) < 1:
-        v = ctx.chop(v)
-    return v
+    if abs(z) < 0.5:
+        return ctx.nsum(lambda k: z**k/(a+k)**s, [0, ctx.inf])
+    g = lambda t: t**(s - 1)*ctx.exp(-a*t)/(1 - z*ctx.exp(-t))
+    h = lambda t: (-t)**(s - 1)*ctx.exp(-a*t)/(1 - z*ctx.exp(-t))
+    L = ctx.log(z)
+    if ctx.isint(s) and s.real >= 1:
+        if abs(L.imag) < 0.25 and L.real >= 0:
+            if z.imag <= 0:
+                I = ctx.quad(g, [0, +1j, +1j + abs(L) + 1, abs(L) + 1, ctx.inf])
+            else:
+                I = ctx.quad(g, [0, -1j, -1j + abs(L) + 1, abs(L) + 1, ctx.inf])
+        else:
+            I = ctx.quad(g, [0, ctx.inf])
+        return ctx.rgamma(s)*I
+    if L.real < -0.5:
+        residue = 0
+        c = min(abs(L.real)/2, 1)
+        left = right = top = c
+    elif abs(L.imag) > 0.5:
+        residue = 0
+        c = min(abs(L.imag)/2, 1)
+        left = right = top = c
+    else:
+        residue = (-L)**s/L/z**a
+        left = max(0, -L.real) + 1
+        top = abs(L.imag) + 1
+        right = abs(L) + 1
+    isreal = not z.imag and z.real < 1 and not s.imag and not a.imag and a.real > 0
+    w = ctx.mpc(-1)**(s - 1)
+    I = 0
+    if isreal:
+        I += 2j*ctx.im(ctx.quad(g, [right, right + top*1j]) / w)
+        I += 2j*ctx.im(ctx.quad(g, [right + top*1j, -left + top*1j]) / w)
+        I += 2j*ctx.im(ctx.quad(h, [-left + top*1j, -left]))
+        I += ctx.quad(g, [right, ctx.inf]) * (w - 1/w)
+    else:
+        I += ctx.quad(g, [right, right + top*1j])/w
+        I += ctx.quad(g, [right + top*1j, -left + top*1j])/w
+        I += ctx.quad(h, [-left + top*1j, -left - top*1j])
+        I += ctx.quad(g, [-left - top*1j, right - top*1j])*w
+        I += ctx.quad(g, [right - top*1j, right])*w
+        I += ctx.quad(g, [right, ctx.inf])*(w - 1/w)
+    I = I/(2*ctx.pi*1j) + residue
+    return -ctx.gamma(1 - s)*I

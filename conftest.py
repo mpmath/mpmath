@@ -1,4 +1,3 @@
-import os
 import sys
 
 import pytest
@@ -6,15 +5,11 @@ import pytest
 import mpmath
 
 
-collect_ignore = ['mpmath/__init__.py',
-                  'mpmath/rational.py', 'mpmath/math2.py']
-
-
 def pytest_report_header(config):
-    print("mpmath backend: %s" % mpmath.libmp.backend.BACKEND)
-    print("mpmath mp class: %s" % repr(mpmath.mp))
-    print("mpmath version: %s" % mpmath.__version__)
-    print("Python version: %s" % sys.version)
+    print(f"mpmath backend: {mpmath.libmp.backend.BACKEND}")
+    print(f"mpmath mp class: {mpmath.mp!r}")
+    print(f"mpmath version: {mpmath.__version__}")
+    print(f"Python version: {sys.version}")
 
 
 def pytest_configure(config):
@@ -23,8 +18,10 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def reset_mp_globals():
-    from mpmath import mp, iv
-    mp.dps = 15
-    mp.pretty = False
-    iv.dps = 15
-    iv.pretty = False
+    mpmath.mp.prec = sys.float_info.mant_dig
+    mpmath.mp.pretty = False
+    mpmath.mp.rounding = 'n'
+    mpmath.mp.pretty_dps = "str"
+    mpmath.mp.shortest_str = False
+    mpmath.iv.prec = mpmath.mp.prec
+    mpmath.iv.pretty = False

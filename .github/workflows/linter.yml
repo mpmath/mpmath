@@ -1,15 +1,13 @@
-name: Linting with flake8, etc
-on: workflow_call
+name: Linting with ruff, etc
+on: [workflow_dispatch, workflow_call]
 jobs:
   linter:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-      - run: pip install --upgrade .[develop]
-      - run: python -We:invalid -m compileall -f mpmath -q
-      - run: flake518 mpmath
+      - uses: j178/prek-action@v3.1.2

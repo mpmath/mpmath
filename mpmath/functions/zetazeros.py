@@ -121,7 +121,7 @@ def separate_zeros_in_block(ctx, zero_number_block, T, V, limitloop=None,
                 f = lambda x: ctx.rs_z(x,derivative=1)
                 t0=T[kMax-1]
                 t1 = T[kMax]
-                t=ctx.findroot(f,  (t0,t1), solver ='illinois',verify=False, verbose=False)
+                t=ctx.findroot(f, (t0,t1), solver ='anderson')
                 v = ctx.siegelz(t)
                 if (t0<t) and (t<t1) and (v*V[kMax]<0):
                     T.insert(kMax,t)
@@ -159,7 +159,7 @@ def separate_my_zero(ctx, my_zero_number, zero_number_block, T, V, prec):
         index +=1
         precs = [precs[0] // 2 +3+2*index] + precs
     ctx.prec = precs[0] + guard
-    r = ctx.findroot(lambda x:ctx.siegelz(x), (t0,t1), solver ='illinois', verbose=False)
+    r = ctx.findroot(ctx.siegelz, (t0,t1), solver ='anderson')
     #print "first step at", ctx.dps, "digits"
     z=ctx.mpc(0.5,r)
     for prec in precs[1:]:
@@ -174,9 +174,9 @@ def sure_number_block(ctx, n):
     """The number of good Rosser blocks needed to apply
     Turing method
     References:
-    R. P. Brent, On the Zeros of the Riemann Zeta Function
-    in the Critical Strip, Math. Comp. 33 (1979) 1361--1372
-    T. Trudgian, Improvements to Turing Method, Math. Comp."""
+    * [Brent79]_
+    * [Trudgian]_
+    """
     if n < 9*10**5:
         return(2)
     g = ctx.grampoint(n-100)
@@ -329,7 +329,7 @@ def pattern_construct(ctx, block, T, V):
         L.append(v1)
         L.insert(0,v0)
         count = count_variations(L)
-        pattern = pattern + ("%s" % count)
+        pattern = pattern + (f"{count}")
         if b1 > 0:
             pattern = pattern + ')('
         k0 = k
@@ -350,7 +350,8 @@ def zetazero(ctx, n, info=False, round=True):
     The first few zeros::
 
         >>> from mpmath import mp, zetazero, chop, zeta, siegelz
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> zetazero(1)
         (0.5 + 14.13472514173469379045725j)
         >>> zetazero(2)
@@ -396,6 +397,15 @@ def zetazero(ctx, n, info=False, round=True):
     of zeros in this interval. The numbers indicate the number of zeros
     in each Gram interval (Rosser blocks between parenthesis). In this case
     there is only one Rosser block of length nine.
+
+    **References**
+
+    * [Brent79]_
+    * [Trudgian]_
+    * [Brent86]_
+    * [Lune86]_
+    * [Lune84]_
+
     """
     n = int(n)
     if n < 0:
@@ -507,13 +517,16 @@ def nzeros(ctx, t):
     This confirms the data given by J. van de Lune,
     H. J. J. te Riele and D. T. Winter in 1986.
     """
-    if t < 14.1347251417347:
-        return 0
+    if t < 17:
+        # the first zero is the only one below the first Gram point
+        return int(t >= ctx.zetazero(1).imag)
     x = gram_index(ctx, t)
     k = int(ctx.floor(x))
     wpinitial = ctx.prec
     wpz, fp_tolerance = comp_fp_tolerance(ctx, k)
-    ctx.prec = wpz
+    # never work below the caller's precision: near a zero the sign of
+    # siegelz(t) is only resolved when t is evaluated at its own precision
+    ctx.prec = max(wpz, wpinitial)
     a = ctx.siegelz(t)
     if k == -1 and a < 0:
         return 0
@@ -602,21 +615,10 @@ that are noted in the literature by some reason.
 
 The list is composed from the data published in the references:
 
-R. P. Brent, J. van de Lune, H. J. J. te Riele, D. T. Winter,
-'On the Zeros of the Riemann Zeta Function in the Critical Strip. II',
-Math. Comp. 39 (1982) 681--688.
-See also Corrigenda in Math. Comp. 46 (1986) 771.
+* [Brent86]_
+* [Lune86]_
+* [Lune84]_
 
-J. van de Lune, H. J. J. te Riele,
-'On the Zeros of the Riemann Zeta Function in the Critical Strip. III',
-Math. Comp. 41 (1983) 759--767.
-See also  Corrigenda in Math. Comp. 46 (1986) 771.
-
-J. van de Lune,
-'Sums of Equal Powers of Positive Integers',
-Dissertation,
-Vrije Universiteit te Amsterdam, Centrum voor Wiskunde en Informatica,
-Amsterdam, 1984.
 
 Thanks to the authors all this papers and those others that have
 contributed to make this possible.
@@ -894,6 +896,7 @@ _ROSSER_EXCEPTIONS = \
 [320822347, 320822350], '3(00)',
 [321733242, 321733245], '3(00)',
 [324413970, 324413973], '(00)3',
+[325890638, 325890641], '(00)3',
 [325950140, 325950143], '(00)3',
 [326675884, 326675887], '(00)3',
 [326704208, 326704211], '3(00)',
@@ -943,6 +946,7 @@ _ROSSER_EXCEPTIONS = \
 [356586657, 356586660], '3(00)',
 [356892926, 356892929], '(00)3',
 [356908232, 356908235], '3(00)',
+[357738762, 357738765], '(00)3',
 [357912730, 357912733], '3(00)',
 [358120344, 358120347], '3(00)',
 [359044096, 359044099], '(00)3',

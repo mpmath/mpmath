@@ -222,8 +222,8 @@ class QuadratureRule:
             for degree in range(1, max_degree+1):
                 nodes = self.get_nodes(a, b, degree, prec, verbose)
                 if verbose:
-                    print("Integrating from %s to %s (degree %s of %s)" % \
-                        (ctx.nstr(a), ctx.nstr(b), degree, max_degree))
+                    print(f"Integrating from {ctx.nstr(a)} to {ctx.nstr(b)} "
+                          f"(degree {degree} of {max_degree})")
                 result = self.sum_next(f, nodes, degree, prec, results, verbose)
                 results.append(result)
                 if degree > 1:
@@ -282,7 +282,7 @@ class TanhSinh(QuadratureRule):
     **References**
 
     * [Bailey]_
-    * http://users.cs.dal.ca/~jborwein/tanh-sinh.pdf
+    * [BorweinTanhSinh]_
 
     """
 
@@ -430,7 +430,7 @@ class GaussLegendre(QuadratureRule):
             # Asymptotic formula for the roots
             r = ctx.mpf(math.cos(math.pi*(j-0.25)/(n+0.5)))
             # Newton iteration
-            while 1:
+            while True:
                 t1, t2 = 1, 0
                 # Evaluates the Legendre polynomial using its defining
                 # recurrence relation
@@ -444,7 +444,7 @@ class GaussLegendre(QuadratureRule):
             x = r
             w = 2/((1-r**2)*t4**2)
             if verbose  and j % 30 == 15:
-                print("Computing nodes (%i of %i)" % (j, upto))
+                print(f"Computing nodes ({j} of {upto})")
             nodes.append((x, w))
             nodes.append((-x, w))
         ctx.prec = orig
@@ -456,7 +456,8 @@ class QuadratureMethods:
         ctx._gauss_legendre = GaussLegendre(ctx)
         ctx._tanh_sinh = TanhSinh(ctx)
 
-    def quad(ctx, f, *points, **kwargs):
+    def quad(ctx, f, *points, method='tanh-sinh', verbose=False,
+             maxdegree=None, error=False):
         r"""
         Computes a single, double or triple integral over a given
         1D interval, 2D rectangle, or 3D cuboid. A basic example::
@@ -682,11 +683,13 @@ class QuadratureMethods:
         `\sin(x)` accurately over an interval of length 100 but not over
         length 1000::
 
-            >>> quad(sin, [0, 100]); 1-cos(100)   # Good
+            >>> quad(sin, [0, 100])  # Good
             0.137681127712316
+            >>> 1-cos(100)
             0.137681127712316
-            >>> quad(sin, [0, 1000]); 1-cos(1000)   # Bad
+            >>> quad(sin, [0, 1000])  # Bad
             -37.8587612408485
+            >>> 1-cos(1000)
             0.437620923709297
 
         One solution is to break the integration into 10 intervals of
@@ -715,24 +718,23 @@ class QuadratureMethods:
 
         **References**
 
-        1. http://mathworld.wolfram.com/DoubleIntegral.html
+        1. [Weisstein]_ http://mathworld.wolfram.com/DoubleIntegral.html
 
         """
-        rule = kwargs.get('method', 'tanh-sinh')
+        rule = method
         if type(rule) is str:
             if rule == 'tanh-sinh':
                 rule = ctx._tanh_sinh
             elif rule == 'gauss-legendre':
                 rule = ctx._gauss_legendre
             else:
-                raise ValueError("unknown quadrature rule: %s" % rule)
+                raise ValueError(f"unknown quadrature rule: {rule}")
         else:
             rule = rule(ctx)
-        verbose = kwargs.get('verbose')
         dim = len(points)
         orig = prec = ctx.prec
         epsilon = ctx.eps/8
-        m = kwargs.get('maxdegree') or rule.guess_degree(prec)
+        m = maxdegree or rule.guess_degree(prec)
         points = [ctx._as_points(p) for p in points]
         try:
             ctx.prec += 20
@@ -754,11 +756,12 @@ class QuadratureMethods:
                 raise NotImplementedError("quadrature must have dim 1, 2 or 3")
         finally:
             ctx.prec = orig
-        if kwargs.get("error"):
+        if error:
             return +v, err
         return +v
 
-    def quadts(ctx, *args, **kwargs):
+    def quadts(ctx, f, *points, verbose=False,
+               maxdegree=None, error=False):
         """
         Performs tanh-sinh quadrature. The call
 
@@ -779,10 +782,11 @@ class QuadratureMethods:
         See documentation for TanhSinh for algorithmic information about
         tanh-sinh quadrature.
         """
-        kwargs['method'] = 'tanh-sinh'
-        return ctx.quad(*args, **kwargs)
+        return ctx.quad(f, *points, method='tanh-sinh', verbose=verbose,
+                        maxdegree=maxdegree, error=error)
 
-    def quadgl(ctx, *args, **kwargs):
+    def quadgl(ctx, f, *points, verbose=False,
+               maxdegree=None, error=False):
         """
         Performs Gauss-Legendre quadrature. The call
 
@@ -803,8 +807,8 @@ class QuadratureMethods:
         See documentation for TanhSinh for algorithmic information about
         tanh-sinh quadrature.
         """
-        kwargs['method'] = 'gauss-legendre'
-        return ctx.quad(*args, **kwargs)
+        return ctx.quad(f, *points, method='gauss-legendre', verbose=verbose,
+                        maxdegree=maxdegree, error=error)
 
     def quadosc(ctx, f, interval, omega=None, period=None, zeros=None):
         r"""
@@ -1003,7 +1007,9 @@ class QuadratureMethods:
         s += ctx.nsum(term, [n, ctx.inf])
         return s
 
-    def quadsubdiv(ctx, f, interval, tol=None, maxintervals=None, **kwargs):
+    def quadsubdiv(ctx, f, interval, tol=None, maxintervals=None, *,
+                   method='tanh-sinh', verbose=False,
+                   maxdegree=None, error=False):
         """
         Computes the integral of *f* over the interval or path specified
         by *interval*, using :func:`~mpmath.quad` together with adaptive
@@ -1070,7 +1076,8 @@ class QuadratureMethods:
         if maxintervals is None:
             maxintervals = 10 * ctx.prec
         count = 0
-        quad_args = kwargs.copy()
+        quad_args = {'method': method, 'verbose': verbose,
+                     'maxdegree': maxdegree, 'error': error}
         quad_args["verbose"] = False
         quad_args["error"] = True
         if tol is None:
@@ -1081,14 +1088,14 @@ class QuadratureMethods:
             while queue:
                 a, b = queue.pop()
                 s, err = ctx.quad(f, [a, b], **quad_args)
-                if kwargs.get("verbose"):
+                if verbose:
                     print("subinterval", count, a, b, err)
                 if err < tol or count > maxintervals:
                     total += s
                     total_error += err
                 else:
                     count += 1
-                    if count == maxintervals and kwargs.get("verbose"):
+                    if count == maxintervals and verbose:
                         print("warning: number of intervals exceeded maxintervals")
                     if a == -ctx.inf and b == ctx.inf:
                         m = 0
@@ -1102,7 +1109,7 @@ class QuadratureMethods:
                     queue.append((m, b))
         finally:
             ctx.prec = orig
-        if kwargs.get("error"):
+        if error:
             return +total, +total_error
         else:
             return +total

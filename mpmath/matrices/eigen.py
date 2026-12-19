@@ -267,8 +267,8 @@ def qr_step(ctx, n0, n1, A, Q, shift):
                 eigenvalue of the bottemmost part of the submatrix A[n0:n1,n0:n1].
 
     references:
-      Stoer, Bulirsch - Introduction to Numerical Analysis.
-      Kresser : Numerical Methods for General and Structured Eigenvalue Problems
+      [Stoer]_
+      [Kresser]_
     """
 
     # implicitly shifted and bulge chasing is explained at p.398/399 in "Stoer, Bulirsch - Introduction to Numerical Analysis"
@@ -414,7 +414,7 @@ def hessenberg_qr(ctx, A, Q):
 
     its = totalits = 0
 
-    while 1:
+    while True:
         # kressner p.32 algo 3
         # the active submatrix is A[n0:n1,n0:n1]
 
@@ -481,7 +481,7 @@ def hessenberg_qr(ctx, A, Q):
             qr_step(ctx, n0, n1, A, Q, shift)
 
             if its > maxits:
-                raise RuntimeError("qr: failed to converge after %d steps" % its)
+                raise RuntimeError(f"qr: failed to converge after {its} steps")
 
 
 @defun
@@ -511,9 +511,9 @@ def schur(ctx, A, overwrite_a = False):
       >>> A = mp.matrix([[3, -1, 2], [2, 5, -5], [-2, -3, 7]])
       >>> Q, R = mp.schur(A)
       >>> mp.nprint(R, 3)
-      [2.0  0.417  -2.53]
-      [0.0    4.0  -4.74]
-      [0.0    0.0    9.0]
+      [2.0  0.417  2.53]
+      [0.0    4.0  4.74]
+      [0.0    0.0   9.0]
       >>> print(mp.chop(A - Q * R * Q.transpose_conj()))
       [0.0  0.0  0.0]
       [0.0  0.0  0.0]
@@ -829,7 +829,7 @@ def eig_sort(ctx, E, EL = False, ER = False, f = "real"):
         elif f == "abs":
             f = abs
         else:
-            raise RuntimeError("unknown function %s" % f)
+            raise RuntimeError(f"unknown function {f}")
 
     n = len(E)
 

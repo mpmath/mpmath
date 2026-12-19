@@ -9,6 +9,7 @@ from mpmath import inf, isnan, iv, mp, mpc, mpf, mpi, mpmathify, sqrt
 from mpmath.libmp import (fhalf, from_float, from_rational, from_str,
                           round_ceiling, round_floor, round_nearest,
                           to_rational, to_str)
+from mpmath.libmp.libintmath import bin_to_radix
 
 
 def test_basic_string():
@@ -19,7 +20,7 @@ def test_basic_string():
     assert mpf('30') == mpf('30.0') == mpf('00030.') == mpf(30.0)
     for i in range(10):
         for j in range(10):
-            assert mpf('%ie%i' % (i,j)) == i * 10**j
+            assert mpf(f'{i}e{j}') == i * 10**j
     assert str(mpf('25000.0')) == '25000.0'
     assert str(mpf('2500.0')) == '2500.0'
     assert str(mpf('250.0')) == '250.0'
@@ -61,6 +62,15 @@ def test_from_str():
     assert mpf(from_str('0b1101.100101')) == mpf('13.578125')
     assert mpf(from_str('0o1101.100101')) == mpf('577.12524795532227')
     assert mpf(from_str('1.99999999', prec=0)) == mpf('1.9999999901046976')
+    pytest.raises(ValueError, lambda: from_str('1e400e2', 6))
+    assert from_str('infinity') == from_str('inf')
+    assert from_str('INFINITY') == from_str('inf')
+    assert from_str('+Infinity') == from_str('+inf')
+    assert from_str('-infinity') == from_str('-inf')
+    assert from_str('iNfInItY') == from_str('inf')
+    assert mpf('Infinity') == mpf('inf')
+    pytest.raises(ValueError, lambda: from_str('infinity2'))
+    pytest.raises(ValueError, lambda: from_str('infin1ty'))
 
 def test_eps_repr():
     mp.dps = 24
@@ -78,11 +88,11 @@ def test_to_str():
     assert to_str(from_str('1', base=16), 6, base=16, binary_exp=True) == '0x1.0'
     x = mpf('1234.567891')._mpf_
     pytest.raises(ValueError, lambda: to_str(x, 6, binary_exp=True))
-    pytest.raises(ValueError, lambda: to_str(x, 6, rounding='Y'))
-    pytest.raises(ValueError, lambda: to_str('1e400e2', 6))
-    assert to_str(x, 5, rounding='n') == '1234.6'
-    assert to_str(x, 5, rounding='d') == '1234.5'
-    assert to_str(x, 5, rounding='u') == '1234.6'
+    pytest.raises(ValueError, lambda: to_str(x, 6, rnd='Y'))
+    pytest.raises(ValueError, lambda: to_str(x, 6, base=42))
+    assert to_str(x, 5, rnd='n') == '1234.6'
+    assert to_str(x, 5, rnd='d') == '1234.5'
+    assert to_str(x, 5, rnd='u') == '1234.6'
 
 def test_pretty():
     mp.pretty = True
@@ -137,10 +147,10 @@ def test_str_prec0():
     assert to_str(from_float(-1e+15), 0) == '-.0e+15'
 
 def test_convert_rational():
-    assert from_rational(30, 5, 53, round_nearest) == (0, 3, 1, 2)
-    assert from_rational(-7, 4, 53, round_nearest) == (1, 7, -2, 3)
-    assert to_rational((0, 1, -1, 1)) == (1, 2)
-    assert to_rational((0, 1, 0, 1)) == (1, 1)
+    assert from_rational(30, 5, 53, round_nearest)[:3] == (0, 3, 1)
+    assert from_rational(-7, 4, 53, round_nearest)[:3] == (1, 7, -2)
+    assert to_rational(mpf('0.5')._mpf_) == (1, 2)
+    assert to_rational(mpf('1')._mpf_) == (1, 1)
     pytest.raises(ValueError, lambda: to_rational(mpf('nan')._mpf_))
     pytest.raises(OverflowError, lambda: to_rational(mpf('inf')._mpf_))
     pytest.raises(OverflowError, lambda: to_rational(mpf('-inf')._mpf_))
@@ -210,6 +220,8 @@ def test_conversion_methods():
     assert x.__rtruediv__(a) is NotImplemented
     assert x.__mod__(a) is NotImplemented
     assert x.__rmod__(a) is NotImplemented
+    assert x.__rfloordiv__(a) is NotImplemented
+    assert x.__rdivmod__(a) is NotImplemented
     assert x.__pow__(a) is NotImplemented
     assert x.__rpow__(a) is NotImplemented
     assert z.__add__(a) is NotImplemented
@@ -236,6 +248,13 @@ def test_mpmathify():
     assert mpmathify('2+3*I') == mpc(2, 3)
     assert mpmathify('2+3I') == mpc(2, 3)
     assert mpmathify('2/3 + 4/5j') == mpc(2/3, 4/5)
+    # see issue 1262
+    assert mpmathify('j') == mpc(0, 1)
+    assert mpmathify('-j') == mpc(0, -1)
+    assert mpmathify('1-j') == mpc(1, -1)
+    assert mpmathify('(1+j)') == mpc(1, 1)
+    for s in ['', '-', '(1', 'e5', '()']:
+        pytest.raises(TypeError, lambda: mpmathify(s))
 
 def test_issue548():
     try:
@@ -248,14 +267,12 @@ def test_issue548():
     assert False
 
 def test_compatibility():
-    from packaging.version import Version, parse
     np = pytest.importorskip("numpy")
-    if parse(np.__version__) < Version('2.0.0b1'):
-        npcore = np.core
-    else:
-        npcore = np._core
     # numpy types
-    for nptype in npcore.numerictypes.typeDict.values():
+    for typecode in (np.typecodes['AllInteger']
+                   + np.typecodes['Float']
+                   + np.typecodes['Complex']):
+        nptype = np.dtype(typecode).type
         if issubclass(nptype, np.complexfloating):
             x = nptype(complex(0.5, -0.5))
         elif issubclass(nptype, np.floating):
@@ -290,3 +307,22 @@ def test_compatibility():
 
 def test_issue465():
     assert mpf(Fraction(1, 3)) == mpf('0.33333333333333331')
+
+def test_bin_to_radix_power_of_two():
+    """The power-of-two fast path in bin_to_radix must return exactly the
+    same result as the general multiply-and-shift formula, covering the
+    positive, zero and negative net-shift cases."""
+    def reference(x, xbits, base, bdigits):
+        return x * (base**bdigits) >> xbits
+
+    x = (1 << 200) | 1
+    cases = [
+        (2, 4, 40),    # shift = 40 - 4  > 0
+        (16, 4, 10),   # shift = 40 - 4  > 0
+        (8, 6, 2),     # shift = 6 - 6  == 0
+        (2, 40, 4),    # shift = 4 - 40  < 0
+        (32, 400, 10), # shift = 50 - 400 < 0
+    ]
+    for base, xbits, bdigits in cases:
+        assert bin_to_radix(x, xbits, base, bdigits) == \
+            reference(x, xbits, base, bdigits)

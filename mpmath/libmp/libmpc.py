@@ -5,19 +5,19 @@ Low-level functions for complex arithmetic.
 import sys
 
 from .backend import MPZ
-from .libelefun import (mpf_acos, mpf_acosh, mpf_asin, mpf_atan, mpf_atan2,
-                        mpf_cos, mpf_cos_pi, mpf_cos_sin, mpf_cos_sin_pi,
-                        mpf_cosh, mpf_cosh_sinh, mpf_exp, mpf_fibonacci,
-                        mpf_log, mpf_log_hypot, mpf_nthroot, mpf_phi, mpf_pi,
-                        mpf_pow_int, mpf_sin, mpf_sin_pi, mpf_sinh, mpf_tan,
-                        mpf_tanh)
+from .libelefun import (mpf_acos, mpf_acosh, mpf_asin, mpf_asinh, mpf_atan,
+                        mpf_atan2, mpf_cos, mpf_cos_pi, mpf_cos_sin,
+                        mpf_cos_sin_pi, mpf_cosh, mpf_cosh_sinh, mpf_exp,
+                        mpf_fibonacci, mpf_ln, mpf_log1p, mpf_log_hypot,
+                        mpf_nthroot, mpf_phi, mpf_pi, mpf_pow_int, mpf_sin,
+                        mpf_sin_pi, mpf_sinh, mpf_tan, mpf_tanh)
 from .libintmath import giant_steps, lshift, rshift
 from .libmpf import (ComplexResult, fhalf, finf, fnan, fninf, fnone, fone,
                      from_float, from_int, from_man_exp, ftwo, fzero, mpf_abs,
                      mpf_add, mpf_ceil, mpf_div, mpf_floor, mpf_frac, mpf_hash,
                      mpf_hypot, mpf_mul, mpf_mul_int, mpf_neg, mpf_nint,
                      mpf_pos, mpf_rdiv_int, mpf_shift, mpf_sqrt, mpf_sub,
-                     normalize, reciprocal_rnd, round_fast, round_floor,
+                     normalize, reciprocal_rnd, round_down, round_floor,
                      to_fixed, to_float, to_int, to_str)
 
 
@@ -46,57 +46,57 @@ def mpc_is_infnan(z):
 
 def mpc_to_str(z, dps, **kwargs):
     re, im = z
-    rs = to_str(re, dps)
+    rs = to_str(re, dps, **kwargs)
     if im[0]:
         return rs + " - " + to_str(mpf_neg(im), dps, **kwargs) + "j"
     else:
         return rs + " + " + to_str(im, dps, **kwargs) + "j"
 
-def mpc_to_complex(z, strict=False, rnd=round_fast):
+def mpc_to_complex(z, strict=False, rnd=round_down):
     re, im = z
     return complex(to_float(re, strict, rnd), to_float(im, strict, rnd))
 
 def mpc_hash(z):
     re, im = z
     h = mpf_hash(re) + sys.hash_info.imag * mpf_hash(im)
-    # Need to reduce either module 2^32 or 2^64
-    h = h % (2**sys.hash_info.width)
+    if h == -1:
+        h = -2
     return int(h)
 
-def mpc_conjugate(z, prec, rnd=round_fast):
+def mpc_conjugate(z, prec, rnd=round_down):
     re, im = z
     return re, mpf_neg(im, prec, rnd)
 
 def mpc_is_nonzero(z):
     return z != mpc_zero
 
-def mpc_add(z, w, prec, rnd=round_fast):
+def mpc_add(z, w, prec, rnd=round_down):
     a, b = z
     c, d = w
     return mpf_add(a, c, prec, rnd), mpf_add(b, d, prec, rnd)
 
-def mpc_add_mpf(z, x, prec, rnd=round_fast):
+def mpc_add_mpf(z, x, prec, rnd=round_down):
     a, b = z
     return mpf_add(a, x, prec, rnd), b
 
-def mpc_sub(z, w, prec=0, rnd=round_fast):
+def mpc_sub(z, w, prec=0, rnd=round_down):
     a, b = z
     c, d = w
     return mpf_sub(a, c, prec, rnd), mpf_sub(b, d, prec, rnd)
 
-def mpc_sub_mpf(z, p, prec=0, rnd=round_fast):
+def mpc_sub_mpf(z, p, prec=0, rnd=round_down):
     a, b = z
     return mpf_sub(a, p, prec, rnd), b
 
-def mpc_mpf_sub(p, z, prec=0, rnd=round_fast):
+def mpc_mpf_sub(p, z, prec=0, rnd=round_down):
     a, b = z
     return mpf_sub(p, a, prec, rnd), mpf_neg(b, prec, rnd)
 
-def mpc_pos(z, prec, rnd=round_fast):
+def mpc_pos(z, prec, rnd=round_down):
     a, b = z
     return mpf_pos(a, prec, rnd), mpf_pos(b, prec, rnd)
 
-def mpc_neg(z, prec=0, rnd=round_fast):
+def mpc_neg(z, prec=0, rnd=round_down):
     a, b = z
     return mpf_neg(a, prec, rnd), mpf_neg(b, prec, rnd)
 
@@ -104,35 +104,35 @@ def mpc_shift(z, n):
     a, b = z
     return mpf_shift(a, n), mpf_shift(b, n)
 
-def mpc_abs(z, prec, rnd=round_fast):
+def mpc_abs(z, prec, rnd=round_down):
     """Absolute value of a complex number, |a+bi|.
     Returns an mpf value."""
     a, b = z
     return mpf_hypot(a, b, prec, rnd)
 
-def mpc_arg(z, prec, rnd=round_fast):
+def mpc_arg(z, prec, rnd=round_down):
     """Argument of a complex number. Returns an mpf value."""
     a, b = z
     return mpf_atan2(b, a, prec, rnd)
 
-def mpc_floor(z, prec, rnd=round_fast):
+def mpc_floor(z, prec, rnd=round_down):
     a, b = z
     return mpf_floor(a, prec, rnd), mpf_floor(b, prec, rnd)
 
-def mpc_ceil(z, prec, rnd=round_fast):
+def mpc_ceil(z, prec, rnd=round_down):
     a, b = z
     return mpf_ceil(a, prec, rnd), mpf_ceil(b, prec, rnd)
 
-def mpc_nint(z, prec, rnd=round_fast):
+def mpc_nint(z, prec, rnd=round_down):
     a, b = z
     return mpf_nint(a, prec, rnd), mpf_nint(b, prec, rnd)
 
-def mpc_frac(z, prec, rnd=round_fast):
+def mpc_frac(z, prec, rnd=round_down):
     a, b = z
     return mpf_frac(a, prec, rnd), mpf_frac(b, prec, rnd)
 
 
-def mpc_mul(z, w, prec, rnd=round_fast):
+def mpc_mul(z, w, prec, rnd=round_down):
     """
     Complex multiplication.
 
@@ -150,7 +150,7 @@ def mpc_mul(z, w, prec, rnd=round_fast):
     im = mpf_add(r, s, prec, rnd)
     return re, im
 
-def mpc_square(z, prec, rnd=round_fast):
+def mpc_square(z, prec, rnd=round_down):
     # (a+b*I)**2 == a**2 - b**2 + 2*I*a*b
     a, b = z
     p = mpf_mul(a,a)
@@ -160,19 +160,19 @@ def mpc_square(z, prec, rnd=round_fast):
     im = mpf_shift(r, 1)
     return re, im
 
-def mpc_mul_mpf(z, p, prec, rnd=round_fast):
+def mpc_mul_mpf(z, p, prec, rnd=round_down):
     a, b = z
     re = mpf_mul(a, p, prec, rnd)
     im = mpf_mul(b, p, prec, rnd)
     return re, im
 
-def mpc_mul_int(z, n, prec, rnd=round_fast):
+def mpc_mul_int(z, n, prec, rnd=round_down):
     a, b = z
     re = mpf_mul_int(a, n, prec, rnd)
     im = mpf_mul_int(b, n, prec, rnd)
     return re, im
 
-def mpc_div(z, w, prec, rnd=round_fast):
+def mpc_div(z, w, prec, rnd=round_down):
     if mpc_is_inf(w) and not mpc_is_infnan(z):
         return fzero, fzero
     a, b = z
@@ -185,14 +185,14 @@ def mpc_div(z, w, prec, rnd=round_fast):
     u = mpf_sub(mpf_mul(b,c), mpf_mul(a,d), wp)
     return mpf_div(t,mag,prec,rnd), mpf_div(u,mag,prec,rnd)
 
-def mpc_div_mpf(z, p, prec, rnd=round_fast):
+def mpc_div_mpf(z, p, prec, rnd=round_down):
     """Calculate z/p where p is real"""
     a, b = z
     re = mpf_div(a, p, prec, rnd)
     im = mpf_div(b, p, prec, rnd)
     return re, im
 
-def mpc_reciprocal(z, prec, rnd=round_fast):
+def mpc_reciprocal(z, prec, rnd=round_down):
     """Calculate 1/z efficiently"""
     if mpc_is_inf(z):
         return fzero, fzero
@@ -202,7 +202,7 @@ def mpc_reciprocal(z, prec, rnd=round_fast):
     im = mpf_neg(mpf_div(b, m, prec, rnd))
     return re, im
 
-def mpc_mpf_div(p, z, prec, rnd=round_fast):
+def mpc_mpf_div(p, z, prec, rnd=round_down):
     """Calculate p/z where p is real efficiently"""
     if mpc_is_inf(z) and p not in (finf, fninf, fnan):
         return fzero, fzero
@@ -225,21 +225,21 @@ def complex_int_pow(a, b, n):
         n //= 2
     return wre, wim
 
-def mpc_pow(z, w, prec, rnd=round_fast):
+def mpc_pow(z, w, prec, rnd=round_down):
     if w[1] == fzero:
         return mpc_pow_mpf(z, w[0], prec, rnd)
-    return mpc_exp(mpc_mul(mpc_log(z, prec+10), w, prec+10), prec, rnd)
+    return mpc_exp(mpc_mul(mpc_ln(z, prec+10), w, prec+10), prec, rnd)
 
-def mpc_pow_mpf(z, p, prec, rnd=round_fast):
+def mpc_pow_mpf(z, p, prec, rnd=round_down):
     psign, pman, pexp, pbc = p
     if pexp >= 0:
         return mpc_pow_int(z, (-1)**psign * (pman<<pexp), prec, rnd)
     if pexp == -1:
         sqrtz = mpc_sqrt(z, prec+10)
         return mpc_pow_int(sqrtz, (-1)**psign * pman, prec, rnd)
-    return mpc_exp(mpc_mul_mpf(mpc_log(z, prec+10), p, prec+10), prec, rnd)
+    return mpc_exp(mpc_mul_mpf(mpc_ln(z, prec+10), p, prec+10), prec, rnd)
 
-def mpc_pow_int(z, n, prec, rnd=round_fast):
+def mpc_pow_int(z, n, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_pow_int(a, n, prec, rnd), fzero
@@ -266,7 +266,7 @@ def mpc_pow_int(z, n, prec, rnd=round_fast):
     de = aexp - bexp
     abs_de = abs(de)
     exact_size = n*(abs_de + max(abc, bbc))
-    if exact_size < 10000 and min(abc, bbc) >= 0:
+    if exact_size < 10000 and min(abc, bbc) > 0:
         if de > 0:
             aman <<= de
             aexp = bexp
@@ -277,15 +277,15 @@ def mpc_pow_int(z, n, prec, rnd=round_fast):
         re = from_man_exp(re, int(n*aexp), prec, rnd)
         im = from_man_exp(im, int(n*bexp), prec, rnd)
         return re, im
-    return mpc_exp(mpc_mul_int(mpc_log(z, prec+10), n, prec+10), prec, rnd)
+    return mpc_exp(mpc_mul_int(mpc_ln(z, prec+10), n, prec+10), prec, rnd)
 
-def mpc_sqrt(z, prec, rnd=round_fast):
+def mpc_sqrt(z, prec, rnd=round_down):
     """Complex square root (principal branch).
 
     We have sqrt(a+bi) = sqrt((r+a)/2) + b/sqrt(2*(r+a))*i where
     r = abs(a+bi), when a+bi is not a negative real number."""
     a, b = z
-    if b == fzero:
+    if b == fzero and a != fnan:
         if a == fzero:
             return (a, b)
         # When a+bi is a negative real number, we get a real sqrt times i
@@ -356,7 +356,7 @@ def mpc_nthroot_fixed(a, b, n, prec):
         prevp = p
     return re, im
 
-def mpc_nthroot(z, n, prec, rnd=round_fast):
+def mpc_nthroot(z, n, prec, rnd=round_down):
     """
     Complex n-th root.
 
@@ -386,24 +386,22 @@ def mpc_nthroot(z, n, prec, rnd=round_fast):
             bf = to_fixed(b, prec2)
             re, im = mpc_nthroot_fixed(af, bf, n, prec2)
             extra = 10
-            re = from_man_exp(re, -prec2-extra, prec2, rnd)
-            im = from_man_exp(im, -prec2-extra, prec2, rnd)
+            re = from_man_exp(re, -prec2-extra, prec, rnd)
+            im = from_man_exp(im, -prec2-extra, prec, rnd)
             return re, im
     fn = from_int(n)
     prec2 = prec+10 + 10
     nth = mpf_rdiv_int(1, fn, prec2)
     re, im = mpc_pow((a, b), (nth, fzero), prec2, rnd)
-    re = normalize(re[0], re[1], re[2], re[3], prec, rnd)
-    im = normalize(im[0], im[1], im[2], im[3], prec, rnd)
-    return re, im
+    return mpf_pos(re, prec, rnd), mpf_pos(im, prec, rnd)
 
-def mpc_cbrt(z, prec, rnd=round_fast):
+def mpc_cbrt(z, prec, rnd=round_down):
     """
     Complex cubic root.
     """
     return mpc_nthroot(z, 3, prec, rnd)
 
-def mpc_exp(z, prec, rnd=round_fast):
+def mpc_exp(z, prec, rnd=round_down):
     """
     Complex exponential function.
 
@@ -424,18 +422,22 @@ def mpc_exp(z, prec, rnd=round_fast):
         return mpf_cos_sin(b, prec, rnd)
     if b == fzero:
         return mpf_exp(a, prec, rnd), fzero
+    if a in _infs and b in _infs_nan:
+        return (fzero, fzero) if a == fninf else (finf, fnan)
     mag = mpf_exp(a, prec+4, rnd)
     c, s = mpf_cos_sin(b, prec+4, rnd)
     re = mpf_mul(mag, c, prec, rnd)
     im = mpf_mul(mag, s, prec, rnd)
     return re, im
 
-def mpc_log(z, prec, rnd=round_fast):
+def mpc_ln(z, prec, rnd=round_down):
     re = mpf_log_hypot(z[0], z[1], prec, rnd)
     im = mpc_arg(z, prec, rnd)
     return re, im
 
-def mpc_cos(z, prec, rnd=round_fast):
+mpc_log = mpc_ln  # deprecated alias
+
+def mpc_cos(z, prec, rnd=round_down):
     """Complex cosine. The formula used is cos(a+bi) = cos(a)*cosh(b) -
     sin(a)*sinh(b)*i.
 
@@ -448,6 +450,8 @@ def mpc_cos(z, prec, rnd=round_fast):
         return mpf_cos(a, prec, rnd), fzero
     if a == fzero:
         return mpf_cosh(b, prec, rnd), fzero
+    if a in _infs_nan and b in _infs:
+        return finf, fnan
     wp = prec + 6
     c, s = mpf_cos_sin(a, wp)
     ch, sh = mpf_cosh_sinh(b, wp)
@@ -455,7 +459,7 @@ def mpc_cos(z, prec, rnd=round_fast):
     im = mpf_mul(s, sh, prec, rnd)
     return re, mpf_neg(im)
 
-def mpc_sin(z, prec, rnd=round_fast):
+def mpc_sin(z, prec, rnd=round_down):
     """Complex sine. We have sin(a+bi) = sin(a)*cosh(b) +
     cos(a)*sinh(b)*i. See the docstring for mpc_cos for additional
     comments."""
@@ -464,6 +468,8 @@ def mpc_sin(z, prec, rnd=round_fast):
         return mpf_sin(a, prec, rnd), fzero
     if a == fzero:
         return fzero, mpf_sinh(b, prec, rnd)
+    if a in _infs_nan and b in _infs:
+        return fnan, b
     wp = prec + 6
     c, s = mpf_cos_sin(a, wp)
     ch, sh = mpf_cosh_sinh(b, wp)
@@ -471,7 +477,7 @@ def mpc_sin(z, prec, rnd=round_fast):
     im = mpf_mul(c, sh, prec, rnd)
     return re, im
 
-def mpc_tan(z, prec, rnd=round_fast):
+def mpc_tan(z, prec, rnd=round_down):
     """Complex tangent. Computed as tan(a+bi) = sin(2a)/M + sinh(2b)/M*i
     where M = cos(2a) + cosh(2b)."""
     a, b = z
@@ -498,11 +504,23 @@ def mpc_tan(z, prec, rnd=round_fast):
     im = mpf_div(sh, mag, prec, rnd)
     return re, im
 
-def mpc_cos_pi(z, prec, rnd=round_fast):
+def _mpf_pi_mul_imag(b, prec):
+    """pi*b for the imaginary part b of the argument of cospi or sinpi.
+
+    cosh(pi*b) and sinh(pi*b) turn an absolute error e in pi*b into a
+    relative error of about e.  With mag = b[2] + b[3], |b| < 2**mag and
+    |pi*b| < 2**(mag + 2), so working with prec + mag + 2 bits makes the
+    absolute error of pi*b about 2**-prec.  The other 5 bits are guard bits,
+    the same 5 that were used before for all b.
+    """
+    wp = prec + 5 + max(0, b[2] + b[3] + 2)
+    return mpf_mul(b, mpf_pi(wp), wp)
+
+def mpc_cos_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_cos_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return mpf_cosh(b, prec, rnd), fzero
     wp = prec + 6
@@ -512,11 +530,11 @@ def mpc_cos_pi(z, prec, rnd=round_fast):
     im = mpf_mul(s, sh, prec, rnd)
     return re, mpf_neg(im)
 
-def mpc_sin_pi(z, prec, rnd=round_fast):
+def mpc_sin_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_sin_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return fzero, mpf_sinh(b, prec, rnd)
     wp = prec + 6
@@ -526,7 +544,7 @@ def mpc_sin_pi(z, prec, rnd=round_fast):
     im = mpf_mul(c, sh, prec, rnd)
     return re, im
 
-def mpc_cos_sin(z, prec, rnd=round_fast):
+def mpc_cos_sin(z, prec, rnd=round_down):
     a, b = z
     if a == fzero:
         ch, sh = mpf_cosh_sinh(b, prec, rnd)
@@ -543,12 +561,12 @@ def mpc_cos_sin(z, prec, rnd=round_fast):
     sim = mpf_mul(c, sh, prec, rnd)
     return (cre, mpf_neg(cim)), (sre, sim)
 
-def mpc_cos_sin_pi(z, prec, rnd=round_fast):
+def mpc_cos_sin_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         c, s = mpf_cos_sin_pi(a, prec, rnd)
         return (c, fzero), (s, fzero)
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         ch, sh = mpf_cosh_sinh(b, prec, rnd)
         return (ch, fzero), (fzero, sh)
@@ -561,42 +579,29 @@ def mpc_cos_sin_pi(z, prec, rnd=round_fast):
     sim = mpf_mul(c, sh, prec, rnd)
     return (cre, mpf_neg(cim)), (sre, sim)
 
-def mpc_cosh(z, prec, rnd=round_fast):
+def mpc_cosh(z, prec, rnd=round_down):
     """Complex hyperbolic cosine. Computed as cosh(z) = cos(z*i)."""
     a, b = z
     return mpc_cos((b, mpf_neg(a)), prec, rnd)
 
-def mpc_sinh(z, prec, rnd=round_fast):
+def mpc_sinh(z, prec, rnd=round_down):
     """Complex hyperbolic sine. Computed as sinh(z) = -i*sin(z*i)."""
     a, b = z
     b, a = mpc_sin((b, a), prec, rnd)
     return a, b
 
-def mpc_tanh(z, prec, rnd=round_fast):
+def mpc_tanh(z, prec, rnd=round_down):
     """Complex hyperbolic tangent. Computed as tanh(z) = -i*tan(z*i)."""
     a, b = z
     b, a = mpc_tan((b, a), prec, rnd)
     return a, b
 
 # TODO: avoid loss of accuracy
-def mpc_atan(z, prec, rnd=round_fast):
+def mpc_atan(z, prec, rnd=round_down):
+    # atan(z) = -I * atanh(I*z)
     a, b = z
-    # atan(z) = (I/2)*(log(1-I*z) - log(1+I*z))
-    # x = 1-I*z = 1 + b - I*a
-    # y = 1+I*z = 1 - b + I*a
-    wp = prec + 15
-    x = mpf_add(fone, b, wp), mpf_neg(a)
-    y = mpf_sub(fone, b, wp), a
-    l1 = mpc_log(x, wp)
-    l2 = mpc_log(y, wp)
-    a, b = mpc_sub(l1, l2, prec, rnd)
-    # (I/2) * (a+b*I) = (-b/2 + a/2*I)
-    v = mpf_neg(mpf_shift(b,-1)), mpf_shift(a,-1)
-    # Subtraction at infinity gives correct real part but
-    # wrong imaginary part (should be zero)
-    if v[1] == fnan and mpc_is_inf(z):
-        v = (v[0], fzero)
-    return v
+    a, b = mpc_atanh((mpf_neg(b), a), prec, rnd)
+    return mpc_pos((b, mpf_neg(a)), prec, rnd)
 
 beta_crossover = from_float(0.6417)
 alpha_crossover = from_float(1.5)
@@ -626,9 +631,9 @@ def acos_asin(z, prec, rnd, n):
         # case abs(a) <= 1
         if not am[0]:
             if n == 0:
-                return mpf_acos(a, prec, rnd), fzero
+                return mpf_acos(a, prec, rnd), fzero if a != fnan else a
             else:
-                return mpf_asin(a, prec, rnd), fzero
+                return mpf_asin(a, prec, rnd), fzero if a != fnan else a
         # cases abs(a) > 1
         else:
             # case a < -1
@@ -647,6 +652,12 @@ def acos_asin(z, prec, rnd, n):
                 else:
                     pi = mpf_pi(prec, rnd)
                     return mpf_shift(pi, -1), mpf_neg(c)
+    # special cases with pure imaginary argument
+    if a == fzero:
+        c = mpf_asinh(b, prec, rnd)
+        if n == 0:
+            return mpf_shift(mpf_pi(prec, rnd), -1), mpf_neg(c)
+        return fzero, c
     asign = bsign = 0
     if a[0]:
         a = mpf_neg(a)
@@ -719,11 +730,11 @@ def acos_asin(z, prec, rnd, n):
             Am1 = mpf_shift(mpf_add(c1, c2, wp), -1)
         # im = log(1 + Am1 + sqrt(Am1*(alpha+1)))
         im = mpf_mul(Am1, mpf_add(alpha, fone, wp), wp)
-        im = mpf_log(mpf_add(fone, mpf_add(Am1, mpf_sqrt(im, wp), wp), wp), wp)
+        im = mpf_log1p(mpf_add(Am1, mpf_sqrt(im, wp), wp), wp)
     else:
         # im = log(alpha + sqrt(alpha*alpha - 1))
         im = mpf_sqrt(mpf_sub(mpf_mul(alpha, alpha, wp), fone, wp), wp)
-        im = mpf_log(mpf_add(alpha, im, wp), wp)
+        im = mpf_ln(mpf_add(alpha, im, wp), wp)
     if asign:
         if n == 0:
             re = mpf_sub(mpf_pi(wp), re, wp)
@@ -764,19 +775,19 @@ def acos_asin(z, prec, rnd, n):
                 return fnan, b
     return re, im
 
-def mpc_acos(z, prec, rnd=round_fast):
+def mpc_acos(z, prec, rnd=round_down):
     return acos_asin(z, prec, rnd, 0)
 
-def mpc_asin(z, prec, rnd=round_fast):
+def mpc_asin(z, prec, rnd=round_down):
     return acos_asin(z, prec, rnd, 1)
 
-def mpc_asinh(z, prec, rnd=round_fast):
+def mpc_asinh(z, prec, rnd=round_down):
     # asinh(z) = I * asin(-I z)
     a, b = z
     a, b =  mpc_asin((b, mpf_neg(a)), prec, rnd)
     return mpf_neg(b), a
 
-def mpc_acosh(z, prec, rnd=round_fast):
+def mpc_acosh(z, prec, rnd=round_down):
     # acosh(z) = -I * acos(z)   for Im(acos(z)) <= 0
     #            +I * acos(z)   otherwise
     a, b = mpc_acos(z, prec, rnd)
@@ -785,25 +796,40 @@ def mpc_acosh(z, prec, rnd=round_fast):
     else:
         return b, mpf_neg(a)
 
-def mpc_atanh(z, prec, rnd=round_fast):
+def mpc_atanh(z, prec, rnd=round_down):
     # atanh(z) = (log(1+z)-log(1-z))/2
+    a, b = z
+    if a == fzero and b == fnan:
+        return fzero, fnan
     wp = prec + 15
-    a = mpc_add(z, mpc_one, wp)
-    b = mpc_sub(mpc_one, z, wp)
-    a = mpc_log(a, wp)
-    b = mpc_log(b, wp)
-    v = mpc_shift(mpc_sub(a, b, wp), -1)
+    if all(x == fzero or x[1] for x in z):
+        # For small |z|, log(1+z) - log(1-z) cancels to about 2*z, losing
+        # about -mag(z) bits.
+        mag = max((x[2] + x[3] for x in z if x[1]), default=0)
+        if mag < -prec:
+            # atanh(z) = z + z**3/3 + ..., where z**3/3 is below the precision
+            return mpc_pos(z, prec, rnd)
+        if mag < 0:
+            wp -= mag
+    x = mpc_add(z, mpc_one, wp)
+    y = mpc_sub(mpc_one, z, wp)
+    x = mpc_ln(x, wp)
+    y = mpc_ln(y, wp)
+    v = mpc_shift(mpc_sub(x, y, wp), -1)
     # Subtraction at infinity gives correct imaginary part but
     # wrong real part (should be zero)
     if v[0] == fnan and mpc_is_inf(z):
-        v = (fzero, v[1])
-    return v
+        if a == fnan:
+            pi2 = mpf_shift(mpf_pi(prec, rnd), -1)
+            return fzero, pi2 if b == finf else mpf_neg(pi2)
+        return fzero, mpf_pos(v[1], prec, rnd)
+    return mpc_pos(v, prec, rnd)
 
-def mpc_fibonacci(z, prec, rnd=round_fast):
+def mpc_fibonacci(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         return (mpf_fibonacci(re, prec, rnd), fzero)
-    size = max(abs(re[2]+re[3]), abs(re[2]+re[3]))
+    size = max(abs(re[2]+re[3]), abs(im[2]+im[3]))
     wp = prec + size + 20
     a = mpf_phi(wp)
     b = mpf_add(mpf_shift(a, 1), fnone, wp)
@@ -814,10 +840,10 @@ def mpc_fibonacci(z, prec, rnd=round_fast):
     u = mpc_div_mpf(u, b, prec, rnd)
     return u
 
-def mpf_expj(x, prec, rnd=round_floor):
+def mpf_expj(x, prec, rnd=round_down):
     raise ComplexResult
 
-def mpc_expj(z, prec, rnd=round_floor):
+def mpc_expj(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         return mpf_cos_sin(re, prec, rnd)
@@ -829,10 +855,10 @@ def mpc_expj(z, prec, rnd=round_floor):
     im = mpf_mul(ey, s, prec, rnd)
     return re, im
 
-def mpf_expjpi(x, prec, rnd=round_floor):
+def mpf_expjpi(x, prec, rnd=round_down):
     raise ComplexResult
 
-def mpc_expjpi(z, prec, rnd=round_floor):
+def mpc_expjpi(z, prec, rnd=round_down):
     re, im = z
     if im == fzero:
         return mpf_cos_sin_pi(re, prec, rnd)

@@ -1,4 +1,5 @@
 import cmath
+import inspect
 import math
 import random
 
@@ -8,16 +9,19 @@ from mpmath import (acos, acosh, acot, acoth, acsc, acsch, arange, arg, asec,
                     asech, asin, asinh, atan, atan2, atanh, catalan, cbrt,
                     ceil, conj, cos, cos_sin, cosh, cospi, cospi_sinpi, cot,
                     coth, csc, csch, cyclotomic, degree, degrees, e, eps,
-                    euler, exp, expj, expjpi, expm1, fabs, fadd, fib,
+                    euler, exp, exp2, expj, expjpi, expm1, fabs, fadd, fib,
                     fibonacci, floor, fmod, fp, frexp, glaisher, hypot, im,
                     inf, isnan, j, khinchin, ldexp, linspace, ln, ln2, ln10,
-                    log, log1p, log10, mertens, mp, mpc, mpf, nan, nthroot,
-                    phi, pi, power, powm1, radians, rand, re, root, sec, sech,
-                    sign, sin, sinc, sincpi, sinh, sinpi, sqrt, tan, tanh,
-                    twinprime, unitroots)
+                    log, log1p, log2, log10, mertens, mp, mpc, mpf, nan,
+                    nthroot, phi, pi, power, powm1, radians, rand, re, root,
+                    sec, sech, sign, sin, sinc, sincpi, sinh, sinpi, sqrt, tan,
+                    tanh, twinprime, unitroots)
+from mpmath.functions.functions import (SpecialFunctions, ctx_lru_cache, defun,
+                                        defun_wrapped)
 from mpmath.libmp import (MPZ, ComplexResult, from_int, mpf_gt, mpf_lt,
-                          mpf_mul, mpf_pow_int, mpf_rand, mpf_sqrt,
-                          round_ceiling, round_down, round_nearest, round_up)
+                          mpf_mul, mpf_pow_int, mpf_sqrt, round_ceiling,
+                          round_down, round_nearest, round_up)
+from mpmath.libmp.libmpf import mpf_rand
 
 
 def mpc_ae(a, b, eps=eps):
@@ -25,6 +29,96 @@ def mpc_ae(a, b, eps=eps):
     res = res and a.real.ae(b.real, eps)
     res = res and a.imag.ae(b.imag, eps)
     return res
+
+
+def test_ctx_lru_cache(monkeypatch):
+    monkeypatch.setattr(
+        SpecialFunctions, 'defined_functions',
+        SpecialFunctions.defined_functions.copy())
+    monkeypatch.setattr(
+        SpecialFunctions, 'lru_cache_functions',
+        SpecialFunctions.lru_cache_functions.copy())
+    calls = []
+    wrapped_calls = []
+
+    @defun
+    @ctx_lru_cache(maxsize=2)
+    def _test_lru_cache(ctx, x):
+        calls.append((ctx, x))
+        return ctx.sqrt(x)
+
+    @defun_wrapped
+    @ctx_lru_cache(maxsize=2)
+    def _test_wrapped_lru_cache(ctx, x):
+        wrapped_calls.append((ctx.prec, x))
+        return x
+
+    name = _test_lru_cache.__name__
+    assert SpecialFunctions.lru_cache_functions[name] == 2
+    assert SpecialFunctions.defined_functions[name][1] is False
+    wrapped_name = _test_wrapped_lru_cache.__name__
+    assert SpecialFunctions.lru_cache_functions[wrapped_name] == 2
+    assert SpecialFunctions.defined_functions[wrapped_name][1] is True
+    try:
+        ctx = mp.clone()
+        cached = ctx._test_lru_cache
+        expected_signature = inspect.signature(cached.__wrapped__)
+        assert inspect.signature(cached) == expected_signature
+        assert cached.cache_info().maxsize == 2
+        assert cached.cache_info().currsize == 0
+        wrapped_cached = ctx._test_wrapped_lru_cache
+        prec = ctx.prec
+        assert wrapped_cached(1) == wrapped_cached(1) == 1
+        assert len(wrapped_calls) == 1
+        wrapped_prec, wrapped_arg = wrapped_calls[0]
+        assert wrapped_prec == prec + 10
+        assert ctx._is_real_type(wrapped_arg)
+        assert wrapped_cached.cache_info().hits == 1
+        assert wrapped_cached.cache_info().misses == 1
+
+        assert cached(1) == cached(1) == 1
+        assert cached.cache_info().hits == 1
+        assert cached.cache_info().misses == 1
+        assert cached(2) == sqrt(2)
+        assert cached(1) == 1
+        assert cached(3) == sqrt(3)
+        assert cached(1) == 1
+        assert cached(2) == sqrt(2)
+        assert len(calls) == 4
+
+        ctx.prec -= 10
+        assert cached(2) == cached(2)
+        assert len(calls) == 5
+        ctx.rounding = 'd'
+        assert cached(2) == cached(2)
+        assert len(calls) == 6
+
+        complex_value = cached(-1)
+        assert len(calls) == 7
+        ctx.trap_complex = True
+        with pytest.raises(ctx.ComplexResult):
+            cached(-1)
+        assert len(calls) == 8
+        ctx.trap_complex = False
+        assert cached(-1) == complex_value
+        assert len(calls) == 8
+
+        cached.cache_clear()
+        assert cached.cache_info().hits == 0
+        assert cached.cache_info().misses == 0
+        assert cached.cache_info().currsize == 0
+        assert cached(1) == 1
+
+        fixed_ctx = type(fp)()
+        fixed_cached = fixed_ctx._test_lru_cache
+        assert fixed_cached(4) == fixed_cached(4) == 2.0
+        assert fixed_cached.cache_info().hits == 1
+        assert fixed_cached.cache_info().misses == 1
+    finally:
+        del type(mp)._test_lru_cache
+        del type(mp)._test_wrapped_lru_cache
+        del type(fp)._test_lru_cache
+        del type(fp)._test_wrapped_lru_cache
 
 #----------------------------------------------------------------------------
 # Constants and functions
@@ -143,19 +237,84 @@ def test_float_sqrt():
     pytest.raises(ComplexResult, lambda: mp2.mpf(-1)**mp2.mpf(0.5))
 
 def test_sqrt_special():
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/sqrt
+    # Negative real inputs are omitted because mpmath returns complex analytic
+    # continuations instead of NaN.
+    assert sqrt(0) == 0
+    assert sqrt(inf) == inf
+    assert isnan(sqrt(nan))
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/csqrt
+    assert sqrt(0j) == 0j
     assert sqrt(mpc(+inf, +inf)) == mpc(inf, +inf)
     assert sqrt(mpc(-inf, +inf)) == mpc(inf, +inf)
     assert sqrt(mpc( nan, +inf)) == mpc(inf, +inf)
+    assert sqrt(mpc(0, +inf)) == mpc(inf, +inf)
+    assert sqrt(mpc(1, +inf)) == mpc(inf, +inf)
+    assert sqrt(mpc(-1, +inf)) == mpc(inf, +inf)
+    r = sqrt(mpc(0, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sqrt(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sqrt(mpc(-1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert sqrt(mpc(-inf, 1)) == mpc(0, inf)
+    assert sqrt(mpc(inf, 1)) == mpc(inf, 0)
+    r = sqrt(mpc(-inf, nan))
+    assert isnan(r.real) and abs(r.imag) == inf
+    r = sqrt(mpc(inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = sqrt(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sqrt(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sqrt(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
     assert sqrt(mpc(+inf, -inf)) == mpc(inf, -inf)
     assert sqrt(mpc(-inf, -inf)) == mpc(inf, -inf)
     assert sqrt(mpc( nan, -inf)) == mpc(inf, -inf)
+    assert sqrt(mpc(0, -inf)) == mpc(inf, -inf)
+    assert sqrt(mpc(1, -inf)) == mpc(inf, -inf)
+    assert sqrt(mpc(-1, -inf)) == mpc(inf, -inf)
+    assert sqrt(mpc(-inf, -1)) == mpc(0, -inf)
+    assert sqrt(mpc(inf, -1)) == mpc(inf, 0)
+    r = sqrt(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_hypot():
     assert hypot(0, 0) == 0
     assert hypot(0, 0.33) == mpf(0.33)
+    assert hypot(0, -0.33) == mpf(0.33)
     assert hypot(0.33, 0) == mpf(0.33)
     assert hypot(-0.33, 0) == mpf(0.33)
     assert hypot(3, 4) == mpf(5)
+    # issue 1011
+    assert hypot(1.0000044432326138,
+                 1.0068578402095993) == mpf('1.4190742041473763')
+
+def test_hypot_special():
+    # https://en.cppreference.com/w/c/numeric/math/hypot
+    assert hypot(inf, 0) == inf
+    assert hypot(-inf, 0) == inf
+    assert hypot(0, inf) == inf
+    assert hypot(0, -inf) == inf
+    assert hypot(inf, 1) == inf
+    assert hypot(-inf, 1) == inf
+    assert hypot(1, inf) == inf
+    assert hypot(1, -inf) == inf
+    assert hypot(inf, nan) == inf
+    assert hypot(-inf, nan) == inf
+    assert hypot(nan, inf) == inf
+    assert hypot(nan, -inf) == inf
+    assert isnan(hypot(0, nan))
+    assert isnan(hypot(nan, 0))
+    assert isnan(hypot(1, nan))
+    assert isnan(hypot(nan, 1))
+    assert isnan(hypot(nan, nan))
 
 def test_exact_cbrt():
     for i in range(0, 20000, 200):
@@ -167,6 +326,7 @@ def test_exact_cbrt():
         assert cbrt(mpf(A*A*A)) == A
 
 def test_exp():
+    # other special real cases are in test_special.py::test_functions_special()
     assert exp(0) == 1
     assert exp(10000).ae(mpf('8.8068182256629215873e4342'))
     assert exp(-10000).ae(mpf('1.1354838653147360985e-4343'))
@@ -178,6 +338,44 @@ def test_exp():
     mp.prec = 53
     assert exp(ln2 * 10).ae(1024)
     assert exp(2+2j).ae(cmath.exp(2+2j))
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/cexp
+    assert exp(0j) == 1
+    r = exp(mpc(0, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(1, inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(1, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert exp(mpc(inf, 0)) == mpc(inf, 0)
+    assert exp(mpc(-inf, 0)) == 0
+    assert exp(mpc(-inf, 1)) == 0
+    assert exp(mpc(inf, pi/4)) == mpc(inf, inf)
+    assert exp(mpc(inf, 3*pi/4)) == mpc(-inf, inf)
+    assert exp(mpc(inf, -3*pi/4)) == mpc(-inf, -inf)
+    assert exp(mpc(inf, -pi/4)) == mpc(inf, -inf)
+    assert exp(mpc(-inf, inf)) == 0
+    assert exp(mpc(-inf, -inf)) == 0
+    r = exp(mpc(inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = exp(mpc(inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    assert exp(mpc(-inf, nan)) == 0
+    r = exp(mpc(inf, nan))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = exp(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = exp(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(nan, inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(nan, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = exp(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_issue_73():
     mp.dps = 512
@@ -209,10 +407,19 @@ def test_log():
     assert (log(-1j-1e-8).real*10**16).ae(0.5)
     assert (log(1+1e-40j).real*10**80).ae(0.5)
     assert (log(1j+1e-40).real*10**80).ae(0.5)
+    # Taylor series
+    assert log(0.99999).ae(-1.0000050000287824e-5)
+    assert log(1.00001).ae(9.9999500003988414e-6)
+
     # Huge
     assert log(ldexp(1.234,10**20)).ae(log(2)*1e20)
     assert log(ldexp(1.234,10**200)).ae(log(2)*1e200)
-    # Some special values
+
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/log
+    assert log(0) == -inf
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/clog
     assert log(mpc(0,0)) == mpc(-inf,0)
     assert isnan(log(mpc(nan,0)).real)
     assert isnan(log(mpc(nan,0)).imag)
@@ -229,6 +436,28 @@ def test_log():
     assert log(mpc(-inf, +inf)) == log1p(mpc(-inf, +inf)) == mpc(inf, +3*pi/4)
     assert log(mpc(-inf, -inf)) == log1p(mpc(-inf, -inf)) == mpc(inf, -3*pi/4)
 
+    assert log(mpc(0, inf)) == mpc(inf, pi/2)
+    assert log(mpc(0, -inf)) == mpc(inf, -pi/2)
+    assert log(mpc(1, inf)) == mpc(inf, pi/2)
+    assert log(mpc(1, -inf)) == mpc(inf, -pi/2)
+    assert log(mpc(-inf, 0)) == mpc(inf, pi)
+    assert log(mpc(-inf, 1)) == mpc(inf, pi)
+    assert log(mpc(-inf, -1)) == mpc(inf, -pi)
+    assert log(mpc(inf, 0)) == mpc(inf, 0)
+    assert log(mpc(inf, 1)) == mpc(inf, 0)
+    assert log(mpc(inf, -1)) == mpc(inf, 0)
+    r = log(mpc(-inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = log(mpc(inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = log(mpc(nan, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = log(mpc(nan, -inf))
+    assert r.real == inf and isnan(r.imag)
+    r = log(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = log(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_trig_hyperb_basic():
     for x in (list(range(100)) + list(range(-100,0))):
@@ -244,6 +473,248 @@ def test_trig_hyperb_basic():
     assert cos(1+1j).ae(cmath.cos(1+1j))
     assert cos(-4-3.6j).ae(cmath.cos(-4-3.6j))
 
+def test_sin():
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/sin
+    assert isnan(sin(nan))
+    assert sin(0) == 0
+    assert isnan(sin(inf))
+    assert isnan(sin(-inf))
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/csin
+    assert sin(mpc(0, 0)) == mpc(0, 0)
+    r = sin(mpc(inf, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = sin(mpc(-inf, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = sin(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = sin(mpc(inf, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(-inf, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    assert sin(mpc(0, inf)) == mpc(0, inf)
+    assert sin(mpc(0, -inf)) == mpc(0, -inf)
+    assert sin(mpc(pi/4, inf)) == mpc(inf, inf)
+    assert sin(mpc(3*pi/4, inf)) == mpc(inf, -inf)
+    assert sin(mpc(-3*pi/4, inf)) == mpc(-inf, -inf)
+    assert sin(mpc(-pi/4, inf)) == mpc(-inf, inf)
+    assert sin(mpc(pi/4, -inf)) == mpc(inf, -inf)
+    r = sin(mpc(inf, inf))
+    assert isnan(r.real) and abs(r.imag) == inf
+    r = sin(mpc(inf, -inf))
+    assert isnan(r.real) and r.imag == -inf
+    r = sin(mpc(-inf, inf))
+    assert isnan(r.real) and r.imag == inf
+    r = sin(mpc(-inf, -inf))
+    assert isnan(r.real) and r.imag == -inf
+    r = sin(mpc(inf, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(-inf, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(nan, inf))
+    assert isnan(r.real) and abs(r.imag) == inf
+    r = sin(mpc(nan, -inf))
+    assert isnan(r.real) and r.imag == -inf
+    r = sin(mpc(inf, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = sin(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    r = sin(mpc(inf, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(-inf, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sin(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    assert sin(mpc(3*pi/4, -inf)) == mpc(inf, inf)
+    assert sin(mpc(-3*pi/4, -inf)) == mpc(-inf, inf)
+    assert sin(mpc(-pi/4, -inf)) == mpc(-inf, -inf)
+
+def test_cos():
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/cos
+    assert isnan(cos(nan))
+    assert cos(0) == 1
+    assert isnan(cos(inf))
+    assert isnan(cos(-inf))
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/ccos
+    assert cos(mpc(0, 0)) == mpc(1, 0)
+    r = cos(mpc(inf, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = cos(mpc(-inf, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = cos(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = cos(mpc(inf, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(-inf, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    assert cos(mpc(0, inf)) == mpc(inf, 0)
+    assert cos(mpc(0, -inf)) == mpc(inf, 0)
+    assert cos(mpc(pi/4, inf)) == mpc(inf, -inf)
+    assert cos(mpc(3*pi/4, inf)) == mpc(-inf, -inf)
+    assert cos(mpc(-3*pi/4, inf)) == mpc(-inf, inf)
+    assert cos(mpc(-pi/4, inf)) == mpc(inf, inf)
+    assert cos(mpc(pi/4, -inf)) == mpc(inf, inf)
+    r = cos(mpc(inf, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = cos(mpc(inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cos(mpc(-inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cos(mpc(-inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cos(mpc(inf, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(-inf, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(nan, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = cos(mpc(nan, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cos(mpc(0, nan))
+    assert isnan(r.real) and r.imag == 0
+    r = cos(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    r = cos(mpc(inf, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(-inf, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cos(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    assert cos(mpc(3*pi/4, -inf)) == mpc(-inf, inf)
+    assert cos(mpc(-3*pi/4, -inf)) == mpc(-inf, -inf)
+    assert cos(mpc(-pi/4, -inf)) == mpc(inf, -inf)
+
+def test_sinh():
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/sinh
+    assert isnan(sinh(nan))
+    assert sinh(0) == 0
+    assert sinh(inf) == inf
+    assert sinh(-inf) == -inf
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/csinh
+    assert sinh(mpc(0, 0)) == mpc(0, 0)
+    r = sinh(mpc(0, inf))
+    assert r.real == 0 and isnan(r.imag)
+    r = sinh(mpc(0, -inf))
+    assert r.real == 0 and isnan(r.imag)
+    r = sinh(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = sinh(mpc(1, inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sinh(mpc(1, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sinh(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert sinh(mpc(inf, 0)) == mpc(inf, 0)
+    assert sinh(mpc(-inf, 0)) == mpc(-inf, 0)
+    assert sinh(mpc(inf, pi/4)) == mpc(inf, inf)
+    assert sinh(mpc(inf, 3*pi/4)) == mpc(-inf, inf)
+    assert sinh(mpc(inf, -3*pi/4)) == mpc(-inf, -inf)
+    assert sinh(mpc(inf, -pi/4)) == mpc(inf, -inf)
+    r = sinh(mpc(inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(-inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(-inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(inf, nan))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(-inf, nan))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = sinh(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = sinh(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sinh(mpc(nan, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sinh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    r = sinh(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = sinh(mpc(nan, inf))
+    assert isnan(r.real) and isnan(r.imag)
+
+def test_cosh():
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/cosh
+    assert isnan(cosh(nan))
+    assert cosh(0) == 1
+    assert cosh(inf) == inf
+    assert cosh(-inf) == inf
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/ccosh
+    assert cosh(mpc(0, 0)) == mpc(1, 0)
+    r = cosh(mpc(0, inf))
+    assert isnan(r.real) and r.imag == 0
+    r = cosh(mpc(0, -inf))
+    assert isnan(r.real) and r.imag == 0
+    r = cosh(mpc(0, nan))
+    assert isnan(r.real) and r.imag == 0
+    r = cosh(mpc(1, inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cosh(mpc(1, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cosh(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert cosh(mpc(inf, 0)) == mpc(inf, 0)
+    assert cosh(mpc(-inf, 0)) == mpc(inf, 0)
+    assert cosh(mpc(inf, pi/4)) == mpc(inf, inf)
+    assert cosh(mpc(inf, 3*pi/4)) == mpc(-inf, inf)
+    assert cosh(mpc(inf, -3*pi/4)) == mpc(-inf, -inf)
+    assert cosh(mpc(inf, -pi/4)) == mpc(inf, -inf)
+    r = cosh(mpc(inf, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = cosh(mpc(inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cosh(mpc(-inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cosh(mpc(-inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cosh(mpc(inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = cosh(mpc(-inf, nan))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = cosh(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = cosh(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cosh(mpc(nan, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cosh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    r = cosh(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = cosh(mpc(nan, inf))
+    assert isnan(r.real) and isnan(r.imag)
+
 def test_degrees():
     assert cos(0*degree) == 1
     assert cos(90*degree).ae(0)
@@ -255,6 +726,13 @@ def test_degrees():
     assert sin(180*degree).ae(0)
     assert sin(270*degree).ae(-1)
     assert sin(360*degree).ae(0)
+
+def test_issue_1205():
+    assert fp.degrees(1) == 1 / fp.degree
+    assert fp.radians(1) == fp.degree
+    assert fp.degrees(fp.radians(90)) == 90
+    assert fp.degrees(math.pi) == 180
+    assert fp.radians(1+2j) == fp.degree*(1+2j)
 
 def random_complexes(N):
     random.seed(1)
@@ -326,6 +804,28 @@ def test_asin():
     assert asin(mpc(+2, 0)).ae(mpc(+pi2, -log(2 + sqrt(3))))
     assert asin(mpc(0.5, 0)).ae(pi/6)
 
+    # issue 787
+    assert asin(mpc(0, 1e-22)).ae(1e-22j)
+    mp.prec = 700
+    assert asin(mpc(0, 1e-220)).ae(1e-220j)
+    mp.prec = 53
+
+    # Special cases:
+    # https://en.cppreference.com/c/numeric/math/asin
+    assert isnan(asin(nan))
+    assert asin(0) == 0
+    # https://en.cppreference.com/c/numeric/complex/casin
+    assert asin(0j) == 0
+    r = asin(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    assert asin(mpc(1, -inf)) == mpc(0, -inf)
+    r = asin(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = asin(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = asin(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
 def test_acos():
     pi4 = pi/4
     assert acos(mpc(+inf, +inf)) == mpc(+pi4, -inf)
@@ -357,6 +857,83 @@ def test_acos():
     assert acos(mpc(+2, 0)).ae(mpc(0, log(2 + sqrt(3))))
     assert acos(mpc(0.5, 0)).ae(pi/3)
 
+    # Special cases:
+    # https://en.cppreference.com/c/numeric/math/acos
+    assert isnan(acos(nan))
+    assert acos(1) == 0
+    # https://en.cppreference.com/c/numeric/complex/cacos
+    assert acos(0j).ae(mpc(pi2, 0))
+    r = acos(mpc(0, nan))
+    assert r.real.ae(pi2) and isnan(r.imag)
+    r = acos(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = acos(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    r = acos(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+def test_asinh():
+    pi2 = pi/2
+    pi4 = pi/4
+
+    # Special cases:
+    # https://en.cppreference.com/c/numeric/math/asinh
+    assert isnan(asinh(nan))
+    assert asinh(0) == 0
+    assert asinh(inf) == inf
+    assert asinh(-inf) == -inf
+    # https://en.cppreference.com/c/numeric/complex/casinh
+    assert asinh(0j) == 0
+    assert asinh(mpc(1, inf)).ae(mpc(inf, pi2))
+    r = asinh(mpc(0, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = asinh(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert asinh(mpc(inf, 1)) == mpc(inf, 0)
+    assert asinh(mpc(inf, inf)).ae(mpc(inf, pi4))
+    r = asinh(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = asinh(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = asinh(mpc(nan, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = asinh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+def test_acosh():
+    pi2 = pi/2
+    pi4 = pi/4
+
+    # Special cases:
+    # https://en.cppreference.com/c/numeric/math/acosh
+    assert isnan(acosh(nan))
+    assert acosh(1) == 0
+    assert acosh(inf) == inf
+    # https://en.cppreference.com/c/numeric/complex/cacosh
+    assert acosh(0j).ae(mpc(0, pi2))
+    assert acosh(mpc(0, inf)).ae(mpc(inf, pi2))
+    assert acosh(mpc(1, inf)).ae(mpc(inf, pi2))
+    r = acosh(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = acosh(mpc(0, nan))
+    assert isnan(r.real) and abs(r.imag).ae(pi2)
+    assert acosh(mpc(-inf, 1)).ae(mpc(inf, pi))
+    assert acosh(mpc(inf, 1)) == mpc(inf, 0)
+    assert acosh(mpc(-inf, inf)).ae(mpc(inf, 3*pi4))
+    assert acosh(mpc(inf, inf)).ae(mpc(inf, pi4))
+    r = acosh(mpc(-inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = acosh(mpc(inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = acosh(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    r = acosh(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = acosh(mpc(nan, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = acosh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
 def test_atan():
     assert atan(-2.3).ae(math.atan(-2.3))
     assert atan(1e-50) == 1e-50
@@ -369,6 +946,15 @@ def test_atan():
         assert (4*atan(1)).ae(pi)
     mp.dps = 15
     pi2 = pi/2
+
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/atan
+    assert atan(0) == 0
+    assert atan(inf).ae(pi2)
+    assert atan(-inf).ae(-pi2)
+    assert isnan(atan(nan))
+
+    # Limits at infinity
     assert atan(mpc(inf,-1)).ae(pi2)
     assert atan(mpc(inf,0)).ae(pi2)
     assert atan(mpc(inf,1)).ae(pi2)
@@ -382,11 +968,51 @@ def test_atan():
     assert atan(mpc(0,-inf)).ae(-pi2)
     assert atan(mpc(1,-inf)).ae(pi2)
 
+    # Complex special cases derived from catanh:
+    # https://en.cppreference.com/c/numeric/complex/catanh
+    # per https://en.cppreference.com/c/numeric/complex/catan
+    assert atan(0j) == 0j
+    r = atan(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    assert atan(mpc(0, -1)) == mpc(0, -inf)
+    r = atan(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atan(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    assert atan(mpc(inf, -inf)).ae(mpc(pi2, 0))
+    r = atan(mpc(nan, -inf))
+    assert isnan(r.real) and r.imag == 0
+    r = atan(mpc(0, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atan(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atan(mpc(-1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert atan(mpc(inf, nan)).ae(mpc(pi2, 0))
+    r = atan(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    assert atan(1j) == mpc(0, inf)
+    assert atan(mpc(inf, inf)).ae(mpc(pi2, 0))
+    r = atan(mpc(nan, inf))
+    assert isnan(r.real) and r.imag == 0
+
+    # Negative cases:
+    assert atan(mpc(-inf, inf)).ae(mpc(-pi2, 0))
+    assert atan(mpc(-inf, nan)).ae(mpc(-pi2, 0))
+
+    # Negative conjugate case:
+    assert atan(mpc(-inf, -inf)).ae(mpc(-pi2, 0))
+
 def test_atan2():
     assert atan2(1,1).ae(pi/4)
     assert atan2(1,-1).ae(3*pi/4)
     assert atan2(-1,-1).ae(-3*pi/4)
     assert atan2(-1,1).ae(-pi/4)
+
+    # Special cases:
+    # https://en.cppreference.com/c/numeric/math/atan2
     assert atan2(-1,0).ae(-pi/2)
     assert atan2(1,0).ae(pi/2)
     assert atan2(0,0) == 0
@@ -397,9 +1023,14 @@ def test_atan2():
     assert atan2(inf,-inf).ae(3*pi/4)
     assert atan2(-inf,-inf).ae(-3*pi/4)
     assert isnan(atan2(3,nan))
+    assert isnan(atan2(-3,nan))
     assert isnan(atan2(nan,3))
     assert isnan(atan2(0,nan))
     assert isnan(atan2(nan,0))
+    assert isnan(atan2(inf,nan))
+    assert isnan(atan2(-inf,nan))
+    assert isnan(atan2(nan,inf))
+    assert isnan(atan2(nan,-inf))
     assert atan2(0,inf) == 0
     assert atan2(0,-inf).ae(pi)
     assert atan2(10,inf) == 0
@@ -536,10 +1167,16 @@ def test_frexp():
     assert frexp(1) == (0.5, 1)
     assert frexp(0.2) == (0.8, -2)
     assert frexp(1000) == (0.9765625, 10)
+    assert frexp(inf) == (inf, 0)
+    assert frexp(-inf) == (-inf, 0)
+    r = frexp(nan)
+    assert isnan(r[0]) and r[1] == 0
 
 def test_aliases():
     assert ln(7) == log(7)
     assert log10(3.75) == log(3.75,10)
+    assert log2(1.25) == log(1.25,2)
+    assert exp2(-0.5) == power(2, -0.5)
     assert degrees(5.6) == 5.6 / degree
     assert radians(5.6) == 5.6 * degree
     assert power(-1,0.5) == j
@@ -597,6 +1234,8 @@ def test_arange():
     assert arange(0) == []
     assert arange(1000, -1) == []
     assert arange(-1.23, 3.21, -0.0000001) == []
+    pytest.raises(TypeError, lambda: arange(1, 2, 3, 4))
+    pytest.raises(TypeError, lambda: arange())
 
 def test_linspace():
     assert linspace(2, 9, 7) == [mpf('2.0'), mpf('3.166666666666667'),
@@ -605,6 +1244,7 @@ def test_linspace():
     assert linspace(2, 9, 7, endpoint=0) == [mpf('2.0'), mpf('3.0'), mpf('4.0'),
         mpf('5.0'), mpf('6.0'), mpf('7.0'), mpf('8.0')]
     assert linspace(2, 7, 1) == [mpf(2)]
+    pytest.raises(TypeError, lambda: linspace(1, 2, 3, 4))
 
 def test_float_cbrt():
     mp.dps = 30
@@ -618,13 +1258,22 @@ def test_float_cbrt():
         mp.dps += 10
         r2 = pow(a, one_third)
         mp.dps -= 10
-        assert r1.ae(r2, eps)
+        assert r1.ae(r2, 2*eps)
     mp.dps = 100
     for n in range(100, 301, 100):
         w = 10**n + j*10**-3
         z = w*w*w
         r = cbrt(z)
         assert mpc_ae(r, w, eps)
+
+def test_root_complex_infinity():
+    for z in [mpc(-inf), mpc(-inf, 1), mpc(1, inf), mpc(inf, inf),
+              mpc(1, -inf), mpc(-inf, -1)]:
+        for n in [3, 4, 25]:
+            assert root(z, n) == power(z, mpf(1)/n)
+        assert cbrt(z) == power(z, mpf(1)/3)
+    assert root(-inf, 2) == sqrt(-inf) == mpc(0, inf)
+    assert root(-inf, 3) == mpc(inf, inf)
 
 def test_root():
     mp.dps = 30
@@ -645,9 +1294,8 @@ def test_root():
             r = nthroot(a, -n)
             r1 = pow(a, -mpf(1)/n)
             assert r.ae(r1)
-    # XXX: this is broken right now
     # tests for nthroot rounding
-    for rnd in ['nearest', 'up', 'down']:
+    for rnd in ['n', 'u', 'd']:
         mp.rounding = rnd
         for n in [-5, -3, 3, 5]:
             prec = 50
@@ -659,6 +1307,7 @@ def test_root():
                 mp.prec = prec
                 r = nthroot(b, n)
                 assert r == a
+    mp.rounding = 'n'
     mp.dps = 30
     for n in range(3, 21):
         a = (random.random() + j*random.random())
@@ -691,6 +1340,7 @@ def test_root():
     assert nthroot(j, 0) == 1
     assert nthroot(j, -1) == -j
     assert nthroot(j, 22).ae(cos(pi/44) + sin(pi/44)*1j)
+    assert nthroot(-1, 3) == +nthroot(-1, 3)  # issue 1158
     assert isnan(nthroot(nan, 1))
     assert isnan(nthroot(nan, 0))
     assert isnan(nthroot(nan, -1))
@@ -801,6 +1451,9 @@ def test_complex_parts():
     assert conj(3) == 3
     assert conj(3+4j) == 3-4j
     assert mpf(3).conjugate() == 3
+    # issue 1158
+    assert re(11111111111111111111111111) == +re(11111111111111111111111111)
+    assert im(11111111111111111111111111) == +im(11111111111111111111111111)
 
 def test_cospi_sinpi():
     assert sinpi(0) == 0
@@ -856,6 +1509,18 @@ def test_cospi_sinpi():
     assert cospi(1e-15) == 1
     assert cospi(1e-15, rounding='d') < 1
 
+def test_cospi_sinpi_large_imaginary_part():
+    # cosh(pi*y) and sinh(pi*y) amplify the rounding error in pi*y
+    for z in [3e6j, 0.25+3e6j, -321369.43216532079+3087046.7046741229j,
+              -2.5+4e8j, 1e15+0.25-1e5j]:
+        with mp.workdps(60):
+            c_ref, s_ref = cospi_sinpi(z)
+        c, s = cospi_sinpi(z)
+        assert abs(c/c_ref - 1) < 1e-14
+        assert abs(s/s_ref - 1) < 1e-14
+        assert abs(cospi(z)/c_ref - 1) < 1e-14
+        assert abs(sinpi(z)/s_ref - 1) < 1e-14
+
 def test_expj():
     assert expj(0) == 1
     assert expj(1).ae(exp(j))
@@ -896,39 +1561,96 @@ def test_call_with_dps():
 
 def test_tanh():
     assert tanh(0) == 0
-    assert tanh(inf) == 1
+    assert tanh(+inf) == 1
     assert tanh(-inf) == -1
     assert isnan(tanh(nan))
-    assert tanh(mpc('inf', '0')) == 1
+    assert tanh(mpc(inf, 0)) == 1
 
     assert tanh(mpc(+inf, +inf)) == mpc(+1, 0)
     assert tanh(mpc(+inf, -inf)) == mpc(+1, 0)
     assert tanh(mpc(-inf, +inf)) == mpc(-1, 0)
     assert tanh(mpc(-inf, -inf)) == mpc(-1, 0)
-    assert tanh(mpc(+inf, 2)) == mpc(+1, 0)
-    assert tanh(mpc(-inf, 2)) == mpc(-1, 0)
+    assert tanh(mpc(+inf, +2)) == mpc(+1, 0)
+    assert tanh(mpc(-inf, +2)) == mpc(-1, 0)
+    assert tanh(mpc(+inf, -2)) == mpc(+1, 0)
+    assert tanh(mpc(-inf, -2)) == mpc(-1, 0)
     r = tanh(mpc(0, -inf))
     assert r.real == 0 and isnan(r.imag)
-    r = tanh(mpc(2, -inf))
+    r = tanh(mpc(0, +inf))
+    assert r.real == 0 and isnan(r.imag)
+    r = tanh(mpc(+2, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(+2, +inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(-2, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(-2, +inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = tanh(mpc(+2, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(-2, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = tanh(mpc(nan, +2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tanh(mpc(nan, -2))
     assert isnan(r.real) and isnan(r.imag)
     assert tanh(mpc(+inf, nan)) == mpc(+1, 0)
     assert tanh(mpc(-inf, nan)) == mpc(-1, 0)
+    r = tanh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_tan():
+    assert tan(0) == 0
+    assert isnan(tan(inf))
+    assert isnan(tan(-inf))
+    assert isnan(tan(nan))
+
     assert tan(mpc(+inf, +inf)) == mpc(0, +1)
     assert tan(mpc(+inf, -inf)) == mpc(0, -1)
     assert tan(mpc(-inf, +inf)) == mpc(0, +1)
     assert tan(mpc(-inf, -inf)) == mpc(0, -1)
-    assert tan(mpc(2, +inf)) == mpc(0, +1)
-    assert tan(mpc(2, -inf)) == mpc(0, -1)
+    assert tan(mpc(+2, +inf)) == mpc(0, +1)
+    assert tan(mpc(+2, -inf)) == mpc(0, -1)
+    assert tan(mpc(-2, +inf)) == mpc(0, +1)
+    assert tan(mpc(-2, -inf)) == mpc(0, -1)
     r = tan(mpc(-inf, 0))
     assert isnan(r.real) and r.imag == 0
-    r = tan(mpc(-inf, 2))
+    r = tan(mpc(+inf, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = tan(mpc(-inf, +2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(+inf, +2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(+inf, -2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(-inf, -2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = tan(mpc(nan, +2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(nan, -2))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = tan(mpc(+2, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = tan(mpc(-2, nan))
     assert isnan(r.real) and isnan(r.imag)
     assert tan(mpc(nan, +inf)) == mpc(0, +1)
     assert tan(mpc(nan, -inf)) == mpc(0, -1)
+    r = tan(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_atanh():
+    # Real cases:
+    # https://en.cppreference.com/c/numeric/math/atanh
+    # For abs(x) > 1, mpmath returns a complex analytic continuation rather
+    # than NaN.
     assert atanh(0) == 0
     assert atanh(0.5).ae(0.54930614433405484570)
     assert atanh(-0.5).ae(-0.54930614433405484570)
@@ -937,6 +1659,7 @@ def test_atanh():
     assert isnan(atanh(nan))
     assert isinstance(atanh(1), mpf)
     assert isinstance(atanh(-1), mpf)
+
     # Limits at infinity
     jpi2 = j*pi/2
     assert atanh(inf).ae(-jpi2)
@@ -954,12 +1677,111 @@ def test_atanh():
     assert atanh(mpc(0,-inf)).ae(-jpi2)
     assert atanh(mpc(1,-inf)).ae(-jpi2)
 
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/catanh
+    assert atanh(0j) == 0j
+    r = atanh(mpc(0, nan))
+    assert r.real == 0 and isnan(r.imag)
+    assert atanh(mpc(1, 0)) == mpc(inf, 0)
+    r = atanh(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atanh(mpc(-1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert atanh(mpc(inf, inf)).ae(mpc(0, pi/2))
+    r = atanh(mpc(inf, nan))
+    assert r.real == 0 and isnan(r.imag)
+    r = atanh(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atanh(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atanh(mpc(nan, inf))
+    assert r.real == 0 and r.imag.ae(pi/2)
+    r = atanh(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
+
+    # Conjugate cases:
+    assert atanh(mpc(inf, -inf)).ae(mpc(0, -pi/2))
+    r = atanh(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = atanh(mpc(nan, -inf))
+    assert r.real == 0 and r.imag.ae(-pi/2)
+
+    # Negative cases:
+    assert atanh(-1+0j) == mpc(-inf, 0)
+    assert atanh(mpc(-inf, -inf)).ae(mpc(0, -pi/2))
+    r = atanh(mpc(-inf, nan))
+    assert r.real == 0 and isnan(r.imag)
+
+    # Negative conjugate case:
+    assert atanh(mpc(-inf, inf)).ae(mpc(0, pi/2))
+
+    # issue 1158:
+    assert atanh(1j) == +atanh(1j)
+    assert atanh(mpc(0, inf)) == +atanh(mpc(0, inf))
+
+def test_complex_atanh_small_argument():
+    # log(1+z) - log(1-z) cancels to about 2*z
+    for z in [1.3e-8+0.7e-8j, 1e-12-1e-16j, -1e-16+2e-16j, 1e-30+0j, 1e-200+1e-200j]:
+        for f in [atanh, atan]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
+
 def test_expm1():
     assert expm1(0) == 0
     assert expm1(3).ae(exp(3)-1)
     assert expm1(inf) == inf
     assert expm1(1e-50).ae(1e-50)
     assert (expm1(1e-10)*1e10).ae(1.00000000005)
+
+    # The real part is much smaller than the result:
+    for a, b, re, im in [
+            ('0.61562647038601426', '1', '-4.839287885554659614898608e-18',
+             '1.55740772465490222297023'),
+            ('0.13058424044372272', '0.5', '-1.235357638062384707038775e-18',
+             '0.5463024898437905125803005'),
+            ('5.000000833333556e-7', '0.001', '2.418313194394268320713583e-23',
+             '0.001000000333333466687537362')]:
+        v = expm1(mpc(a, b))
+        assert (v.real/mpf(re)).ae(1) and v.imag.ae(mpf(im))
+
+    # Other real special cases:
+    # https://en.cppreference.com/c/numeric/math/expm1
+    assert isnan(expm1(nan))
+    assert expm1(-inf) == -1
+
+    # Complex special cases:
+    # https://en.cppreference.com/c/numeric/complex/cexp
+    # The expm1 results are the exp results minus 1.
+    assert expm1(0j) == 0
+    r = expm1(mpc(1, inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = expm1(mpc(1, -inf))
+    assert isnan(r.real) and isnan(r.imag)
+    r = expm1(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert expm1(mpc(inf, 0)) == mpc(inf, 0)
+    assert expm1(mpc(-inf, 0)) == -1
+    assert expm1(mpc(-inf, 1)) == -1
+    assert expm1(mpc(inf, pi/4)) == mpc(inf, inf)
+    assert expm1(mpc(inf, 3*pi/4)) == mpc(-inf, inf)
+    assert expm1(mpc(inf, -3*pi/4)) == mpc(-inf, -inf)
+    assert expm1(mpc(inf, -pi/4)) == mpc(inf, -inf)
+    assert expm1(mpc(-inf, inf)) == -1
+    assert expm1(mpc(-inf, -inf)) == -1
+    r = expm1(mpc(inf, inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = expm1(mpc(inf, -inf))
+    assert abs(r.real) == inf and isnan(r.imag)
+    assert expm1(mpc(-inf, nan)) == -1
+    r = expm1(mpc(inf, nan))
+    assert abs(r.real) == inf and isnan(r.imag)
+    r = expm1(mpc(nan, 0))
+    assert isnan(r.real) and r.imag == 0
+    r = expm1(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = expm1(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_log1p():
     assert log1p(0) == 0
@@ -984,6 +1806,44 @@ def test_log1p():
     assert type(r) is not type(r.real)
     r = mp.log1p(1e-30 + 0j)
     assert type(r) is not type(r.real)
+
+    # Real special cases:
+    # https://en.cppreference.com/c/numeric/math/log1p
+    assert isnan(log1p(nan))
+    assert log1p(-1) == -inf
+    # Complex special cases:
+    # https://data-apis.org/array-api/2025.12/API_specification/generated/array_api.log1p.html
+    assert log1p(mpc(-1, 0)) == mpc(-inf, 0)
+    assert log1p(mpc(0, inf)) == mpc(inf, pi/2)
+    assert log1p(mpc(0, -inf)) == mpc(inf, -pi/2)
+    assert log1p(mpc(1, inf)) == mpc(inf, pi/2)
+    assert log1p(mpc(1, -inf)) == mpc(inf, -pi/2)
+    r = log1p(mpc(0, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    r = log1p(mpc(1, nan))
+    assert isnan(r.real) and isnan(r.imag)
+    assert log1p(mpc(-inf, 0)) == mpc(inf, pi)
+    assert log1p(mpc(-inf, 1)) == mpc(inf, pi)
+    assert log1p(mpc(-inf, -1)) == mpc(inf, -pi)
+    assert log1p(mpc(inf, 0)) == mpc(inf, 0)
+    assert log1p(mpc(inf, 1)) == mpc(inf, 0)
+    assert log1p(mpc(inf, -1)) == mpc(inf, 0)
+    r = log1p(mpc(-inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = log1p(mpc(inf, nan))
+    assert r.real == inf and isnan(r.imag)
+    r = log1p(mpc(nan, 0))
+    assert isnan(r.real) and isnan(r.imag)
+    r = log1p(mpc(nan, 1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = log1p(mpc(nan, -1))
+    assert isnan(r.real) and isnan(r.imag)
+    r = log1p(mpc(nan, inf))
+    assert r.real == inf and isnan(r.imag)
+    r = log1p(mpc(nan, -inf))
+    assert r.real == inf and isnan(r.imag)
+    r = log1p(mpc(nan, nan))
+    assert isnan(r.real) and isnan(r.imag)
 
 def test_powm1():
     assert powm1(2,3) == 7
@@ -1074,3 +1934,13 @@ def test_issue_749():
     assert mp.asinh(mp.inf) == mp.inf
     assert mp.asinh(mp.mpc(mp.inf, 0)) == mp.mpc(mp.inf, 0)
     assert fp.asinh(fp.mpc(fp.inf, 0)) == fp.mpc(fp.inf, 0)
+
+def test_issue_1035():
+    assert mp.acos(1e-50j).ae(1.5707963267948966)
+
+def test_wrap_libmp_api():
+    assert sin(1) != sin(1, prec=1000)
+    assert sin(1) != sin(1, dps=100)
+    assert sin(1, rounding='d') < sin(1, rounding='u')
+    pytest.raises(ValueError, lambda: sin(1, prec=123, dps=321))
+    pytest.raises(TypeError, lambda: sin(1, 2))

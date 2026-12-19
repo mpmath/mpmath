@@ -3,26 +3,15 @@ Low-level functions for arbitrary-precision floating-point arithmetic.
 """
 
 import math
+import operator
 import random
 import re
 import sys
 import warnings
 
-from .backend import BACKEND, MPZ, MPZ_FIVE, MPZ_ONE, MPZ_ZERO, gmpy
+from .backend import BACKEND, MPZ, MPZ_FIVE, MPZ_ONE, MPZ_ZERO, gmpy, int_types
 from .libintmath import (bctable, bin_to_radix, isqrt, numeral, sqrtrem,
-                         stddigits, trailtable)
-
-
-def to_pickable(x):
-    warnings.warn("to_pickable helper function is deprecated",
-                  DeprecationWarning)
-    return x
-
-
-def from_pickable(x):
-    warnings.warn("from_pickable helper function is deprecated",
-                  DeprecationWarning)
-    return x
+                         stddigits, trailing)
 
 
 class ComplexResult(ValueError):
@@ -34,26 +23,58 @@ round_floor = sys.intern('f')
 round_ceiling = sys.intern('c')
 round_up = sys.intern('u')
 round_down = sys.intern('d')
-round_fast = round_down
 
 def prec_to_dps(n):
     """Return number of accurate decimals that can be represented
     with a precision of n bits."""
-    return max(1, int(round(int(n)/blog2_10)-1))
+    return max(1, round(int(n)/blog2_10) - 1)
 
 def dps_to_prec(n):
     """Return the number of bits required to represent n decimals
     accurately."""
-    return max(1, int(round((int(n)+1)*blog2_10)))
+    return max(1, round((int(n) + 1)*blog2_10))
 
-def repr_dps(n):
-    """Return the number of decimal digits required to represent
+blog2 = [1.0,
+ 1.584962500721156,
+ 2.0,
+ 2.321928094887362,
+ 2.584962500721156,
+ 2.807354922057604,
+ 3.0,
+ 3.169925001442312,
+ 3.321928094887362,
+ 3.4594316186372973,
+ 3.584962500721156,
+ 3.700439718141092,
+ 3.807354922057604,
+ 3.9068905956085187,
+ 4.0,
+ 4.087462841250339,
+ 4.169925001442312,
+ 4.247927513443585,
+ 4.321928094887363,
+ 4.392317422778761,
+ 4.459431618637297,
+ 4.523561956057013,
+ 4.584962500721156,
+ 4.643856189774724,
+ 4.700439718141092,
+ 4.754887502163468,
+ 4.807354922057604,
+ 4.857980995127572,
+ 4.906890595608519,
+ 4.954196310386875,
+ 5.0,
+ 5.044394119358453,
+ 5.087462841250339,
+ 5.129283016944966,
+ 5.169925001442312]
+
+def repr_dps(n, base=10):
+    """Return the number of digits required to represent
     a number with n-bit precision so that it can be uniquely
     reconstructed from the representation."""
-    dps = prec_to_dps(n)
-    if dps == 15:
-        return 17
-    return dps + 3
+    return 1 + math.ceil(int(n)/blog2[base-2])
 
 #----------------------------------------------------------------------------#
 #                    Some commonly needed float values                       #
@@ -74,7 +95,16 @@ finf = (0, MPZ_ZERO, -456, -2)
 fninf = (1, MPZ_ZERO, -789, -3)
 
 math_float_inf = math.inf
-blog2_10 = 3.3219280948873626
+math_float_nan = math.nan
+blog2_10 = 3.321928094887362
+
+float_mant_dig = sys.float_info.mant_dig
+float_min_exp = sys.float_info.min_exp
+float_max_exp = sys.float_info.max_exp
+float_eps = sys.float_info.epsilon
+float_max = sys.float_info.max
+float_min = sys.float_info.min
+float_min_subnormal_exp = float_min_exp - float_mant_dig
 
 
 #----------------------------------------------------------------------------#
@@ -129,11 +159,11 @@ shifts_down = {round_floor:(1,0), round_ceiling:(0,1),
 # This function is called almost every time an mpf is created.
 # It has been optimized accordingly.
 
-def _normalize(sign, man, exp, bc, prec, rnd):
+def normalize(sign, man, exp, bc, prec, rnd):
     """
     Create a raw mpf tuple with value (-1)**sign * man * 2**exp and
-    normalized mantissa. The mantissa is rounded in the specified
-    direction if its size exceeds the precision. Trailing zero bits
+    normalized mantissa.  The mantissa is rounded according to the specified
+    rounding mode if its size exceeds the precision. Trailing zero bits
     are also stripped from the mantissa to ensure that the
     representation is canonical.
 
@@ -147,6 +177,12 @@ def _normalize(sign, man, exp, bc, prec, rnd):
     If these conditions are not met, use from_man_exp, mpf_pos, or any
     of the conversion functions to create normalized raw mpf tuples.
     """
+    assert type(man) == MPZ
+    assert type(bc) in _exp_types
+    assert type(exp) in _exp_types
+    assert bc == man.bit_length()
+    assert man >= 0
+
     if not man:
         return fzero
     # Cut mantissa down to size if larger than target precision
@@ -166,13 +202,7 @@ def _normalize(sign, man, exp, bc, prec, rnd):
         bc = prec
     # Strip trailing bits
     if not man & 1:
-        t = trailtable[man & 255]
-        if not t:
-            while not man & 255:
-                man >>= 8
-                exp += 8
-                bc -= 8
-            t = trailtable[man & 255]
+        t = trailing(man)
         man >>= t
         exp += t
         bc -= t
@@ -182,29 +212,24 @@ def _normalize(sign, man, exp, bc, prec, rnd):
     # so this is easy to check for.
     if man == 1:
         bc = 1
-    return sign, man, exp, bc
+    return sign, man, int(exp), int(bc)
 
 _exp_types = (int,)
 
 if gmpy:
-    _normalize = gmpy._mpmath_normalize
-
-def normalize(sign, man, exp, bc, prec, rnd):
-    assert type(man) == MPZ
-    assert type(bc) in _exp_types
-    assert type(exp) in _exp_types
-    assert bc == man.bit_length()
-    assert man >= 0
-    return _normalize(sign, man, exp, bc, prec, rnd)
+    normalize = gmpy._mpmath_normalize
 
 #----------------------------------------------------------------------------#
 #                            Conversion functions                            #
 #----------------------------------------------------------------------------#
 
-def from_man_exp(man, exp, prec=0, rnd=round_fast):
+def from_man_exp(man, exp, prec=0, rnd=round_down):
     """Create raw mpf from (man, exp) pair. The mantissa may be signed.
     If no precision is specified, the mantissa is stored exactly."""
-    man = MPZ(man)
+    if isinstance(man, int_types):
+        man = MPZ(man)
+    else:
+        raise TypeError("man expected to be an integer")
     sign = 0
     if man < 0:
         sign = 1
@@ -217,19 +242,9 @@ def from_man_exp(man, exp, prec=0, rnd=round_fast):
         if not man:
             return fzero
         if not man & 1:
-            if man & 2:
-                return (sign, man >> 1, exp + 1, bc - 1)
-            t = trailtable[man & 255]
-            if not t:
-                while not man & 255:
-                    man >>= 8
-                    exp += 8
-                    bc -= 8
-                t = trailtable[man & 255]
-            man >>= t
-            exp += t
-            bc -= t
-        return (sign, man, exp, bc)
+            t = trailing(man)
+            return sign, man >> t, int(exp + t), int(bc - t)
+        return sign, man, exp, bc
     return normalize(sign, man, exp, bc, prec, rnd)
 
 int_cache = dict((n, from_man_exp(n, 0)) for n in range(-10, 257))
@@ -237,7 +252,7 @@ int_cache = dict((n, from_man_exp(n, 0)) for n in range(-10, 257))
 if gmpy:
     from_man_exp = gmpy._mpmath_create
 
-def from_int(n, prec=0, rnd=round_fast):
+def from_int(n, prec=0, rnd=round_down):
     """Create a raw mpf from an integer. If no precision is specified,
     the mantissa is stored exactly."""
     if not prec:
@@ -245,35 +260,41 @@ def from_int(n, prec=0, rnd=round_fast):
             return int_cache[n]
     return from_man_exp(MPZ(n), 0, prec, rnd)
 
-def to_man_exp(s, signed=None):
+if sys.version_info >= (3, 15):
+    from builtins import sentinel
+else:  # pragma: no cover
+    from typing_extensions import Sentinel as sentinel
+
+_True = sentinel('True')
+
+def to_man_exp(s, signed=_True):
     """Return (man, exp) of a raw mpf. Raise an error if inf/nan."""
-    if signed is None:
-        warnings.warn("Returning unsigned mantissa value per default "
-                      "is deprecated.  Please adapt your code to use "
-                      "signed=True (return a signed mantissa).",
-                      DeprecationWarning)
-        signed = False
+    if signed is not _True:
+        warnings.warn("Using two-argument form of to_man_exp() is"
+                      " deprecated.", DeprecationWarning)
     sign, man, exp, bc = s
-    if (not man) and exp:
+    if not man and exp:
         raise ValueError("mantissa and exponent are defined "
                          "for finite numbers only")
     if signed and sign:
         man = -man
     return man, exp
 
-def to_int(s, rnd=round_fast):
+def to_int(s, rnd=round_down):
     """Convert a raw mpf to the nearest int. Rounding is done down by
     default (same as int(float) in Python), but can be changed. If the
     input is inf/nan, an exception is raised."""
     sign, man, exp, bc = s
     if (not man) and exp:
-        raise ValueError("cannot convert inf or nan to int")
+        if s == fnan:
+            raise ValueError("cannot convert nan to int")
+        raise OverflowError("cannot convert infinity to int")
     if exp >= 0:
         if sign:
             return (-man) << exp
         return man << exp
     # Make default rounding fast
-    if rnd == round_fast:
+    if rnd == round_down:
         if sign:
             return -(man >> (-exp))
         else:
@@ -305,28 +326,28 @@ def mpf_round_int(s, rnd):
             raise NotImplementedError
     return mpf_pos(s, min(bc, mag), rnd)
 
-def mpf_floor(s, prec=0, rnd=round_fast):
+def mpf_floor(s, prec=0, rnd=round_down):
     v = mpf_round_int(s, round_floor)
     if prec:
         v = mpf_pos(v, prec, rnd)
     return v
 
-def mpf_ceil(s, prec=0, rnd=round_fast):
+def mpf_ceil(s, prec=0, rnd=round_down):
     v = mpf_round_int(s, round_ceiling)
     if prec:
         v = mpf_pos(v, prec, rnd)
     return v
 
-def mpf_nint(s, prec=0, rnd=round_fast):
+def mpf_nint(s, prec=0, rnd=round_down):
     v = mpf_round_int(s, round_nearest)
     if prec:
         v = mpf_pos(v, prec, rnd)
     return v
 
-def mpf_frac(s, prec=0, rnd=round_fast):
+def mpf_frac(s, prec=0, rnd=round_down):
     return mpf_sub(s, mpf_floor(s), prec, rnd)
 
-def from_float(x, prec=53, rnd=round_fast):
+def from_float(x, prec=53, rnd=round_down):
     """Create a raw mpf from a Python float, rounding if necessary.
     If prec >= 53, the result is guaranteed to represent exactly the
     same number as the input. If prec is not specified, use prec=53."""
@@ -337,7 +358,7 @@ def from_float(x, prec=53, rnd=round_fast):
     m, e = math.frexp(x)
     return from_man_exp(MPZ(m*(1<<53)), e-53, prec, rnd)
 
-def from_npfloat(x, prec=113, rnd=round_fast):
+def from_npfloat(x, prec=113, rnd=round_down):
     """Create a raw mpf from a numpy float, rounding if necessary.
     If prec >= 113, the result is guaranteed to represent exactly the
     same number as the input. If prec is not specified, use prec=113."""
@@ -350,7 +371,7 @@ def from_npfloat(x, prec=113, rnd=round_fast):
         return from_man_exp(MPZ(np.ldexp(m, 113)), int(e)-113, prec, rnd)
     return fnan
 
-def from_Decimal(x, prec=0, rnd=round_fast):
+def from_Decimal(x, prec=0, rnd=round_down):
     """Create a raw mpf from a Decimal, rounding if necessary.
     If prec is not specified, use the equivalent bit precision
     of the number of significant digits in x."""
@@ -360,44 +381,67 @@ def from_Decimal(x, prec=0, rnd=round_fast):
         prec = int(len(x.as_tuple()[1])*blog2_10)
     return from_str(str(x), prec, rnd)
 
-def to_float(s, strict=False, rnd=round_fast):
+def to_float(s, strict=False, rnd=round_down):
     """
-    Convert a raw mpf to a Python float. The result is exact if
-    s.bit_length() <= 53 and no underflow/overflow occurs.
+    Convert a raw mpf to a Python float.  The result is exact
+    if s.bit_length() <= sys.float_info.mant_dig and no
+    underflow/overflow occurs.  Else result is correctly rounded.
 
-    If the number is too large or too small to represent as a regular
-    float, it will be converted to inf or 0.0. Setting strict=True
-    forces an OverflowError to be raised instead.
-
-    Warning: with a directed rounding mode, the correct nearest representable
-    floating-point number in the specified direction might not be computed
-    in case of overflow or (gradual) underflow.
+    If the magnitude of rounded number is too large to represent as
+    a regular float, it will be converted to infinity.  Setting
+    strict=True forces an OverflowError to be raised instead.
     """
     sign, man, exp, bc = s
+
     if not man:
         if s == fzero: return 0.0
         if s == finf: return math_float_inf
         if s == fninf: return -math_float_inf
-        return math_float_inf/math_float_inf
-    if bc > 53:
-        sign, man, exp, bc = normalize(sign, man, exp, bc, 53, rnd)
-    if sign:
-        man = -man
-    try:
-        return math.ldexp(man, exp)
-    except OverflowError:
-        if strict:
-            raise
-        # Overflow to infinity
-        if exp + bc > 0:
-            if sign:
-                return -math_float_inf
-            else:
-                return math_float_inf
-        # Underflow to zero
+        return math_float_nan
+
+    exp2 = exp + bc
+    # The smallest normal number is 2^(-1022)=0.1p-1021, and the smallest
+    # subnormal is 2^(-1074)=0.1p-1073
+    if exp2 <= float_min_subnormal_exp:
+        if sign:
+            if rnd == round_floor or (rnd == round_nearest
+                                      and mpf_cmp(s, (1, MPZ(1), float_min_subnormal_exp
+                                                      - 1, 1)) < 0):
+                return -float_min * float_eps
+            return 0.0
+        if rnd == round_ceiling or (rnd == round_nearest
+                                    and mpf_cmp(s, (0, MPZ(1), float_min_subnormal_exp
+                                                    - 1, 1)) > 0):
+            return float_min * float_eps
         return 0.0
 
-def from_rational(p, q, prec, rnd=round_fast):
+    # The largest normal number is 2^1024*(1-2^(-53))=0.111...111p1024
+    if exp2 > float_max_exp:
+        if sign:
+            if rnd == round_down or rnd == round_ceiling:
+                return -float_max
+            if strict:
+                raise OverflowError("math range error")
+            return -math_float_inf
+        if rnd == round_down or rnd == round_floor:
+            return float_max
+        if strict:
+            raise OverflowError("math range error")
+        return math_float_inf
+
+    nbits = float_mant_dig
+    if exp2 < float_min_exp:
+        # In the subnormal case, compute the exact number of significant bits.
+        nbits += exp2 - float_min_exp
+        assert 1 <= nbits < float_mant_dig
+    if bc > nbits:
+        sign, man, exp, bc = normalize(sign, man, exp, bc, nbits, rnd)
+    if sign:
+        man = -man
+    # Should be exact:
+    return math.ldexp(man, exp)
+
+def from_rational(p, q, prec, rnd=round_down):
     """Create a raw mpf from a rational number p/q, round if
     necessary."""
     return mpf_div(from_int(p), from_int(q), prec, rnd)
@@ -455,11 +499,7 @@ def mpf_hash(s):
 
     # Handle special numbers
     if not sman:
-        if s == fnan:
-            if sys.version_info >= (3, 10):
-                return object.__hash__(s)
-            else:
-                return sys.hash_info.nan
+        if s == fnan: return object.__hash__(s)
         if s == finf: return sys.hash_info.inf
         if s == fninf: return -sys.hash_info.inf
 
@@ -554,7 +594,7 @@ def mpf_min_max(seq):
         if mpf_gt(x, max): max = x
     return min, max
 
-def mpf_pos(s, prec=0, rnd=round_fast):
+def mpf_pos(s, prec=0, rnd=round_down):
     """Calculate 0+s for a raw mpf (i.e., just round s to the specified
     precision)."""
     if prec:
@@ -564,7 +604,7 @@ def mpf_pos(s, prec=0, rnd=round_fast):
         return normalize(sign, man, exp, bc, prec, rnd)
     return s
 
-def mpf_neg(s, prec=0, rnd=round_fast):
+def mpf_neg(s, prec=0, rnd=round_down):
     """Negate a raw mpf (return -s), rounding the result to the
     specified precision. The prec argument can be omitted to do the
     operation exactly."""
@@ -578,7 +618,7 @@ def mpf_neg(s, prec=0, rnd=round_fast):
         return (1-sign, man, exp, bc)
     return normalize(1-sign, man, exp, bc, prec, rnd)
 
-def mpf_abs(s, prec=0, rnd=round_fast):
+def mpf_abs(s, prec=0, rnd=round_down):
     """Return abs(s) of the raw mpf s, rounded to the specified
     precision. The prec argument can be omitted to generate an
     exact result."""
@@ -603,7 +643,7 @@ def mpf_sign(s):
         return 0
     return (-1) ** sign
 
-def mpf_add(s, t, prec=0, rnd=round_fast, _sub=0):
+def mpf_add(s, t, prec=0, rnd=round_down, _sub=0):
     """
     Add the two raw mpf values s and t.
 
@@ -620,7 +660,7 @@ def mpf_add(s, t, prec=0, rnd=round_fast, _sub=0):
         if offset:
             if offset > 0:
                 # Outside precision range; only need to perturb
-                if offset > 100 and prec:
+                if offset > max(100, tbc) and prec:
                     delta = sbc + sexp - tbc - texp
                     if delta > prec + 4:
                         offset = prec + 4
@@ -645,7 +685,7 @@ def mpf_add(s, t, prec=0, rnd=round_fast, _sub=0):
                 return normalize(ssign, man, texp, bc, prec or bc, rnd)
             elif offset < 0:
                 # Outside precision range; only need to perturb
-                if offset < -100 and prec:
+                if offset < min(-100, -sbc) and prec:
                     delta = tbc + texp - sbc - sexp
                     if delta > prec + 4:
                         offset = prec + 4
@@ -698,12 +738,12 @@ def mpf_add(s, t, prec=0, rnd=round_fast, _sub=0):
         return normalize(ssign, sman, sexp, sbc, prec or sbc, rnd)
     return s
 
-def mpf_sub(s, t, prec=0, rnd=round_fast):
+def mpf_sub(s, t, prec=0, rnd=round_down):
     """Return the difference of two raw mpfs, s-t. This function is
     simply a wrapper of mpf_add that changes the sign of t."""
     return mpf_add(s, t, prec, rnd, 1)
 
-def mpf_sum(xs, prec=0, rnd=round_fast, absolute=False):
+def mpf_sum(xs, prec=0, rnd=round_down, absolute=False):
     """
     Sum a list of mpf values efficiently and accurately
     (typically no temporary roundoff occurs). If prec=0,
@@ -751,7 +791,7 @@ def mpf_sum(xs, prec=0, rnd=round_fast, absolute=False):
         return special
     return from_man_exp(man, exp, prec, rnd)
 
-def mpf_mul(s, t, prec=0, rnd=round_fast):
+def mpf_mul(s, t, prec=0, rnd=round_down):
     """Multiply two raw mpfs"""
     ssign, sman, sexp, sbc = s
     tsign, tman, texp, tbc = t
@@ -772,7 +812,7 @@ def mpf_mul(s, t, prec=0, rnd=round_fast):
     if t == fzero: return fnan
     return {1:finf, -1:fninf}[mpf_sign(s) * mpf_sign(t)]
 
-def gmpy_mpf_mul_int(s, n, prec, rnd=round_fast):
+def gmpy_mpf_mul_int(s, n, prec, rnd=round_down):
     """Multiply by a Python integer."""
     sign, man, exp, bc = s
     if not man:
@@ -785,7 +825,7 @@ def gmpy_mpf_mul_int(s, n, prec, rnd=round_fast):
     man *= n
     return normalize(sign, man, exp, man.bit_length(), prec, rnd)
 
-def python_mpf_mul_int(s, n, prec, rnd=round_fast):
+def python_mpf_mul_int(s, n, prec, rnd=round_down):
     """Multiply by a Python integer."""
     sign, man, exp, bc = s
     if not man:
@@ -820,13 +860,10 @@ def mpf_frexp(x):
     """Convert x = y*2**n to (y, n) with abs(y) in [0.5, 1) if nonzero"""
     sign, man, exp, bc = x
     if not man:
-        if x == fzero:
-            return (fzero, 0)
-        else:
-            raise ValueError
+        return (x, 0)
     return mpf_shift(x, -bc-exp), bc+exp
 
-def mpf_div(s, t, prec, rnd=round_fast):
+def mpf_div(s, t, prec, rnd=round_down):
     """Floating-point division"""
     ssign, sman, sexp, sbc = s
     tsign, tman, texp, tbc = t
@@ -850,7 +887,7 @@ def mpf_div(s, t, prec, rnd=round_fast):
         return fzero
     sign = ssign ^ tsign
     if tman == 1:
-        return normalize(sign, sman, sexp-texp, sbc, prec, rnd)
+        return normalize(sign, sman, sexp-texp, sbc, prec or sbc, rnd)
     # Same strategy as for addition: if there is a remainder, perturb
     # the result a few bits outside the precision range before rounding
     if not prec:
@@ -866,7 +903,7 @@ def mpf_div(s, t, prec, rnd=round_fast):
     bc = quot.bit_length()
     return normalize(sign, quot, sexp-texp-extra, bc, prec or bc, rnd)
 
-def mpf_rdiv_int(n, t, prec, rnd=round_fast):
+def mpf_rdiv_int(n, t, prec, rnd=round_down):
     """Floating-point division n/t with a Python integer as numerator"""
     sign, man, exp, bc = t
     if not n or not man:
@@ -882,7 +919,7 @@ def mpf_rdiv_int(n, t, prec, rnd=round_fast):
         return normalize(sign, quot, -exp-extra, quot.bit_length(), prec, rnd)
     return normalize(sign, quot, -exp-extra, quot.bit_length(), prec, rnd)
 
-def mpf_mod(s, t, prec, rnd=round_fast):
+def mpf_mod(s, t, prec, rnd=round_down):
     ssign, sman, sexp, sbc = s
     tsign, tman, texp, tbc = t
     if ((not sman) and sexp) or ((not tman) and texp):
@@ -923,7 +960,7 @@ negative_rnd = {
   round_nearest : round_nearest
 }
 
-def mpf_pow_int(s, n, prec, rnd=round_fast):
+def mpf_pow_int(s, n, prec, rnd=round_down):
     """Compute s**n, where s is a raw mpf and n is a Python integer."""
     sign, man, exp, bc = s
 
@@ -977,7 +1014,7 @@ def mpf_pow_int(s, n, prec, rnd=round_fast):
     # operations are performed.
     workprec = prec + 4*n.bit_length() + 4
     _, pm, pe, pbc = fone
-    while 1:
+    while True:
         if n & 1:
             pm = pm*man
             pe = pe+exp
@@ -1036,6 +1073,97 @@ def mpf_perturb(x, eps_sign, prec, rnd):
 #                              Radix conversion                              #
 #----------------------------------------------------------------------------#
 
+stddigits_as_bytes = bytearray(stddigits.encode('ascii'))
+
+def fpp2(x, prec=0, base=10):
+    """
+    (FPP)² algorithm from "How to Print Floating-Point Numbers Accurately"
+    by Steele & White.  Assume round_nearest rounding mode.
+
+    The output is correctly rounded.  Carry doesn't propagate on rounding.  The
+    original x can be recreated, when output submitted to from_str() with
+    round_nearest rounding.  No "garbage digits" produced.
+    """
+    _, man, exp, bc = x
+    if not man:
+        assert not exp
+        return "0", 0
+    prec = prec if prec else bc
+    man <<= prec - bc
+    exp += bc
+    assert 0 < man < 2**prec
+
+    # Original version doesn't implement rounding correctly, we take this
+    # into account, using strict inequatities for low/high conditions,
+    # following the Burger & Dybvig Scheme code from "Printing Floating-Point
+    # Numbers Quickly and Accurately".
+    is_even = man & 1 == 0
+    cmp = operator.le if is_even else operator.lt
+    rev_cmp = operator.lt if is_even else operator.le
+
+    # Step 1.  Initialize variables.
+    ep = exp - prec
+    R = man << max(ep, 0) + 1
+    S = 1 << max(-ep, 0) + 1
+    Mminus = Mplus = 1 << max(ep, 0)
+    if man == 1 << (prec - 1):
+        Mplus <<= 1
+        R <<= 1
+        S <<= 1
+
+    # Step 2.  Compute ceil(log((R + Mplus)/S, base)).
+    # We use (undocumented) support for computing logarithms of
+    # big integers (that overflows floats).  This is available
+    # also on PyPy and GraalPy.
+    k = math.ceil((math.log2(int(R + Mplus)) -
+                   math.log2(int(S)))/math.log2(int(base)))
+    if k < 0:
+        bk = base**-k
+        R *= bk
+        Mplus *= bk
+        Mminus *= bk
+    if k > 0:
+        S *= base**k
+    # k might be either exact or by 1 too big.
+    if rev_cmp(R + Mplus, S):
+        k -= 1
+        R *= base
+        Mplus *= base
+        Mminus *= base
+    assert cmp(S, R + Mplus)
+    D = bytearray()
+
+    # Step 3.  Generate digits.
+    while True:
+        U, R = divmod(R, S)
+        low = cmp(R, Mminus)
+        high = cmp(S, R + Mplus)
+        D.append(stddigits_as_bytes[U])
+
+        if low or high:
+            # Step 4.  Break the loop, round last digit.
+            round_up = high
+            if low and high:
+                round_up = 2*R >= S
+                # Theorem 4 in the Burger & Dybvig article is invalid,
+                # and the algorithm actually depends on how the input
+                # routine break ties.  Following code assumes default IEEE
+                # rounding mode, i.e. the mpmath's round_nearest.
+                if round_up and 2*R == S:
+                    round_up = U & 1
+            if round_up:
+                # But Theorem 1 is still valid: no carry should
+                # be generated on rounding up.
+                assert ord('0') <= D[-1] < ord(stddigits[base - 1])
+                D[-1] += 1
+            break
+
+        R *= base
+        Mminus *= base
+        Mplus *= base
+
+    return D.decode(), k
+
 def to_digits_exp(s, dps, base=10):
     """Helper function for representing the floating-point number s as
     a string with dps digits. Returns (sign, string, exponent) where
@@ -1055,30 +1183,30 @@ def to_digits_exp(s, dps, base=10):
     if not man:
         return '', '0'*int(dps), 0
 
-    if base == 10:
-        blog2 = blog2_10
-    elif pow(2, blog2 := int(math.log2(base))) == base:
+    if pow(2, blog2 := int(math.log2(base))) == base:
         pass
     else:
-        raise NotImplementedError
+        blog2 = blog2_10 if base == 10 else math.log2(base)
 
     bitprec = int(dps * blog2) + 10
 
     # Cut down to size
     # TODO: account for precision when doing this
     exp_from_1 = exp + bc
-    if base == 10 and abs(exp_from_1) > 3500:
-        from .libelefun import mpf_ln2, mpf_ln10
+    if abs(exp_from_1) > 3500:
+        from .libelefun import mpf_ln2, mpf_ln10, mpf_log
 
-        # Set b = int(exp * log(2)/log(10))
+        # Set b = int(exp * log(2)/log(base))
         # If exp is huge, we must use high-precision arithmetic to
         # find the nearest power of ten
         expprec = exp.bit_length() + 5
         tmp = from_int(exp)
+        fbase = from_int(base)
+        logb = mpf_ln10(expprec) if base == 10 else mpf_log(fbase, expprec)
         tmp = mpf_mul(tmp, mpf_ln2(expprec))
-        tmp = mpf_div(tmp, mpf_ln10(expprec), expprec)
+        tmp = mpf_div(tmp, logb, expprec)
         b = to_int(tmp)
-        s = mpf_div(s, mpf_pow_int(ften, b, bitprec), bitprec)
+        s = mpf_div(s, mpf_pow_int(fbase, b, bitprec), bitprec)
         _sign, man, exp, bc = s
         exponent = b
     else:
@@ -1086,7 +1214,7 @@ def to_digits_exp(s, dps, base=10):
 
     # First, calculate mantissa digits by converting to a binary
     # fixed-point number and then converting that number to
-    # a decimal fixed-point number.
+    # a fixed-point number in a specified base.
     fixprec = max(bitprec - exp - bc, 0)
     fixdps = int(fixprec / blog2 + 0.5)
     sf = to_fixed(s, fixprec)
@@ -1096,31 +1224,29 @@ def to_digits_exp(s, dps, base=10):
     exponent += len(digits) - fixdps - 1
     return sign, digits, exponent
 
-def round_digits(sign, digits, dps, base, rounding=round_nearest,
-                 fixed=False):
-    '''
+def round_digits(s, digits, exponent, dps, base, rnd=round_down, fixed=False):
+    """
     Returns the rounded digits, and the number of places the decimal point was
     shifted.
-
-    Supports three kinds of rounding: up, down, or nearest.
-    '''
+    """
 
     assert len(digits) > dps
-    assert rounding in (round_nearest, round_up, round_down, round_ceiling,
-                        round_floor)
+    assert rnd in (round_nearest, round_up, round_down, round_ceiling,
+                   round_floor)
+    sign = s[0]
 
-    if rounding == round_ceiling:
-        rounding = round_down if sign else round_up
-    elif rounding == round_floor:
-        rounding = round_up if sign else round_down
-    else:
-        rounding = rounding
+    # to_digits_exp truncates; flag a nonzero remainder past the last digit so
+    # rounding is not fooled by a short zero tail.
+    inexact = s[2] + len(digits) - 1 - exponent < 0
 
-    exponent = 0
+    if rnd == round_ceiling:
+        rnd = round_down if sign else round_up
+    elif rnd == round_floor:
+        rnd = round_up if sign else round_down
 
-    if rounding == round_down:
-        return digits[:dps], 0
-    elif rounding == round_nearest:
+    if rnd == round_down:
+        return digits[:dps], exponent
+    elif rnd == round_nearest:
         rnd_digs = stddigits[(base//2 + base % 2):base]
     else:
         rnd_digs = stddigits[1:base]
@@ -1128,11 +1254,11 @@ def round_digits(sign, digits, dps, base, rounding=round_nearest,
     tie_down = False
     tie_up = False
 
-    if rounding == round_nearest:
+    if rnd == round_nearest:
         # The first digit after dps is a 5 and we should determine whether we
         # round it up or down.
         if digits[dps] == rnd_digs[0]:
-            tie_down = True
+            tie_down = not inexact
 
             # If the digit we round to is even, we may round down if all the
             # following digits are 0.
@@ -1144,9 +1270,10 @@ def round_digits(sign, digits, dps, base, rounding=round_nearest,
             if digits[dps-1] in stddigits[1:base:2]:
                 tie_down = False
 
-    elif rounding == round_up:
+    elif rnd == round_up:
         # If any digit following a 0 is different from zero, we round up.
         if digits[dps] == '0':
+            tie_up = inexact
             for i in range(dps+1, len(digits)):
                 if digits[i] != '0':
                     tie_up = True
@@ -1180,7 +1307,7 @@ def round_digits(sign, digits, dps, base, rounding=round_nearest,
 
 def to_str(s, dps, strip_zeros=True, min_fixed=None, max_fixed=None,
            show_zero_exponent=False, base=10, binary_exp=False,
-           rounding=round_nearest):
+           rnd=round_nearest):
     """
     Convert a raw mpf to a floating-point literal in the given base
     with at most `dps` digits in the mantissa (not counting extra zeros
@@ -1203,6 +1330,10 @@ def to_str(s, dps, strip_zeros=True, min_fixed=None, max_fixed=None,
     The literal is formatted so that it can be parsed back to a number
     by from_str, float(), float.fromhex() or Decimal().
     """
+    base = int(base)
+    if base < 2 or base > 36:
+        raise ValueError("ValueError: base must be >= 2 and <= 36")
+
     sep = '@' if base > 10 else 'e'
 
     if binary_exp:
@@ -1210,10 +1341,9 @@ def to_str(s, dps, strip_zeros=True, min_fixed=None, max_fixed=None,
         if base not in (2, 16):
             raise ValueError("binary_exp option could be used for base 2 and 16")
 
-
-    if rounding not in (round_nearest, round_floor, round_ceiling, round_up,
-                        round_down):
-        raise ValueError("rounding should be one of " +
+    if rnd not in (round_nearest, round_floor, round_ceiling, round_up,
+                   round_down):
+        raise ValueError("rnd should be one of " +
                          ", ".join([round_nearest, round_floor, round_ceiling,
                                    round_up, round_down]) + ".")
 
@@ -1244,7 +1374,11 @@ def to_str(s, dps, strip_zeros=True, min_fixed=None, max_fixed=None,
 
     # to_digits_exp rounds to floor.
     # This sometimes kills some instances of "...00001"
-    sign, digits, exponent = to_digits_exp(s, dps+10, base)
+    # For base 10 widen the window to the full mantissa (as format_scientific
+    # does), otherwise a value just above a decimal boundary is extracted as
+    # "...99999" one ULP low and directed rounding lands one ULP short.
+    ndig = (max(dps, int(s[3]/blog2_10)) if base == 10 else dps) + 10
+    sign, digits, exponent = to_digits_exp(s, ndig, base)
 
     rnd_digs = stddigits[(base//2 + base%2):base]
 
@@ -1264,8 +1398,7 @@ def to_str(s, dps, strip_zeros=True, min_fixed=None, max_fixed=None,
                 n = int(digits, 16) >> shift
                 digits = hex(n)[2:]
 
-        digits, exp_add = round_digits(s[0], digits, dps, base, rounding)
-        exponent += exp_add
+        digits, exponent = round_digits(s, digits, exponent, dps, base, rnd)
 
         # Prettify numbers close to unit magnitude
         if not binary_exp and min_fixed < exponent < max_fixed:
@@ -1331,10 +1464,11 @@ def str_to_man_exp(x, base=10):
         sys.set_int_max_str_digits(int_max_str_digits)
     return x, exp
 
-special_str = {'inf':finf, '+inf':finf, '-inf':fninf, 'nan':fnan,
-               'oo':finf, '+oo':finf, '-oo':fninf}
+special_str = {'inf': finf, '+inf': finf, '-inf': fninf, 'nan': fnan,
+               'oo': finf, '+oo': finf, '-oo': fninf,
+               'infinity': finf, '+infinity': finf, '-infinity': fninf}
 
-def from_str(x, prec=0, rnd=round_fast, base=0):
+def from_str(x, prec=0, rnd=round_down, base=0):
     """Create a raw mpf from a string x in a given base, rounding in the
     specified direction if the input number cannot be represented
     exactly as a binary floating-point number with the given number of
@@ -1364,24 +1498,23 @@ def from_str(x, prec=0, rnd=round_fast, base=0):
 
     man, exp = str_to_man_exp(x, base)
 
-    if base == 10:
-        # XXX: appropriate cutoffs & track direction
-        # note no factors of 5
-        if abs(exp) > 400:
-            s = from_int(man, prec+10)
-            s = mpf_mul(s, mpf_pow_int(ften, exp, prec+10), prec, rnd)
-        else:
-            if exp >= 0:
-                s = from_int(man * 10**exp, prec, rnd)
-            else:
-                s = from_rational(man, 10**-exp, prec, rnd)
-    elif pow(2, e2 := int(math.log2(base))) == base:
+    if pow(2, e2 := int(math.log2(base))) == base:
         if x.find('p') < 0:
             s = from_man_exp(man, exp*e2, prec, rnd)
         else:
             s = from_man_exp(man, exp, prec, rnd)
     else:
-        raise NotImplementedError
+        # XXX: appropriate cutoffs & track direction
+        # note no factors of 5
+        if abs(exp) > 400:
+            s = from_int(man, prec+10)
+            fbase = from_int(base)
+            s = mpf_mul(s, mpf_pow_int(fbase, exp, prec+10), prec, rnd)
+        else:
+            if exp >= 0:
+                s = from_int(man * base**exp, prec, rnd)
+            else:
+                s = from_rational(man, base**-exp, prec, rnd)
     return s
 
 
@@ -1400,7 +1533,11 @@ _FLOAT_FORMAT_SPECIFICATION_MATCHER = re.compile(r"""
     (?P<zeropad>0(?=0*[1-9]))?
     (?P<width>[0-9]+)?
     (?P<thousands_separators>[,_])?
-    (?:\.(?P<precision>[0-9]+)(?P<frac_separators>[,_])?)?
+    (?:\.
+        (?=[,_0-9])  # lookahead for digit or separator
+        (?P<precision>[0-9]+)?
+        (?P<frac_separators>[,_])?
+    )?
     (?P<rounding>[UDYZN])?
     (?P<type>[aAbeEfFgG%])?
 """, re.DOTALL | re.VERBOSE).fullmatch
@@ -1450,7 +1587,6 @@ def read_format_spec(format_spec):
         'frac_separators': '',
         'width': -1,
         'precision': -1,
-        'rounding': round_nearest,
         'type': ''
         }
 
@@ -1482,12 +1618,12 @@ def read_format_spec(format_spec):
         if format_dict['precision'] < 0 and format_dict['type'].lower() not in ['', 'a', 'b']:
             format_dict['precision'] = 6
     else:
-        raise ValueError("Invalid format specifier '{}'".format(format_spec))
+        raise ValueError(f"Invalid format specifier '{format_spec}'")
 
     return format_dict
 
 
-def format_fixed(s, precision=6, rounding=round_nearest):
+def format_fixed(s, dps, rnd=round_down):
     # First, get the exponent to know how many digits we will need
     base = 10
     _, _, exponent = to_digits_exp(s, 1, base)
@@ -1496,60 +1632,48 @@ def format_fixed(s, precision=6, rounding=round_nearest):
     # (we do this because the previous computation could yield the wrong
     # exponent by +- 1)
     _, digits, exponent = to_digits_exp(
-            s, max(precision+exponent+4, int(s[3]/blog2_10)), base)
-    dps = precision + exponent + 1
+            s, max(dps+exponent+4, int(s[3]/blog2_10)), base)
+    dps += exponent + 1
 
-    # The number we want to print is lower in magnitude that the requested
-    # precision. We should only print 0s.
-    if exponent + precision < -1:
-        int_part = '0'
-        frac_part = precision*'0'
+    if dps < 0:
+        # The number we want to print is lower in magnitude that the
+        # requested precision.
+        digits = '0'*(-dps) + digits
+        exponent -= dps
+        dps = 0
 
+    digits, exponent = round_digits(s, digits, exponent, dps, base, rnd, True)
+
+    # Here we prepend the corresponding 0s to the digits string, according
+    # to the value of exponent
+    split = 1
+    if exponent < 0:
+        digits = "0"*(-exponent) + digits
     else:
-        digits, exp_add = round_digits(s[0], digits, dps, base, rounding, True)
-        exponent += exp_add
+        split += exponent
 
-        # Here we prepend the corresponding 0s to the digits string, according
-        # to the value of exponent
-        if exponent < 0:
-            digits = ("0"*(-exponent)) + digits
-            split = 1
-        else:
-            split = exponent + 1
-        int_part = digits[:split]
-
-        # Finally, assemble the digits including the decimal point
-        if precision == 0:
-            return int_part, ''
-
-        frac_part = digits[split:]
-
-    return int_part, frac_part
+    # Finally, assemble the digits including the decimal point
+    return digits[:split], digits[split:]
 
 
-_MAP_FMT_EXP = {'E': 'E', 'e': 'e', 'G': 'E', 'g': 'e',
-                'A': 'P', 'a': 'p', 'B': 'p', 'b': 'p', '': 'e'}
-
-
-def format_scientific(s, precision=6, rounding=round_nearest):
+def format_scientific(s, dps, rnd=round_down):
     base = 10
 
     # First, get the exponent to know how many digits we will need
-    dps = precision + 1
+    dps += 1
     _, digits, exponent = to_digits_exp(s, max(dps + 10,
                                                int(s[3]/blog2_10) + 10),
                                         base)
-    digits, exp_add = round_digits(s[0], digits, dps, base, rounding)
-    exponent += exp_add
+    digits, exponent = round_digits(s, digits, exponent, dps, base, rnd)
 
     return digits[0], digits[1:], f'e{exponent:+03d}'
 
 
-def format_hexadecimal(s, precision=-1, rounding=round_nearest):
-    prec = 4*precision + 1 if precision >= 0 else s[1].bit_length()
+def format_hexadecimal(s, dps, rnd=round_down):
+    prec = 4*dps + 1 if dps >= 0 else s[1].bit_length()
 
     if s[1]:
-        s = mpf_pos(s, prec, rounding)
+        s = mpf_pos(s, prec, rnd)
 
         exponent = s[2] + s[3] - 1
         man = s[1] | (1 << s[3] + 2)  # set leading digit (ignored) to 0x9
@@ -1562,9 +1686,9 @@ def format_hexadecimal(s, precision=-1, rounding=round_nearest):
         frac_digits = ""
         digits = "0"
 
-    if precision >= 0:
-        frac_digits = frac_digits[:precision]
-        frac_digits += "0"*(precision - len(frac_digits))
+    if dps >= 0:
+        frac_digits = frac_digits[:dps]
+        frac_digits += "0"*(dps - len(frac_digits))
     else:
         # Clean up trailing zeros
         frac_digits = frac_digits.rstrip('0')
@@ -1572,12 +1696,12 @@ def format_hexadecimal(s, precision=-1, rounding=round_nearest):
     return digits, frac_digits, f'p{exponent:+01d}'
 
 
-def format_binary(s, precision=-1, rounding=round_nearest):
-    prec = precision + 1 if precision >= 0 else s[1].bit_length()
-    s = mpf_pos(s, prec, rounding)
+def format_binary(s, dps, rnd=round_down):
+    prec = dps + 1 if dps >= 0 else s[1].bit_length()
+    s = mpf_pos(s, prec, rnd)
 
     digits = bin(s[1])[2:]
-    digits = digits + '0'*(precision + 1 - len(digits))
+    digits = digits + '0'*(dps + 1 - len(digits))
     exponent = s[2]
     if s[1]:
         exponent += s[1].bit_length() - 1
@@ -1592,63 +1716,111 @@ def fill_sep(digits, sep, prev, nmod, sep_range):
                            for pos in range(nmod, len(digits), sep_range))
 
 
-def format_digits(num, format_dict, prec):
+def format_digits(num, format_dict, prec, rnd, _pretty_repr_dps, unique):
     capitalize = False
     if format_dict['type'] in list('AFGE'):
         capitalize = True
 
     fmt_type = format_dict['type'].lower()
 
+    prefix = ''
     percent = False
     if fmt_type == '%':
         percent = True
         fmt_type = 'f'
-        num = mpf_mul(num, from_int(100), prec=prec, rnd=round_nearest)
+        num = mpf_mul(num, from_int(100), prec, rnd=round_nearest)
 
-    precision = format_dict['precision']
+    dps = format_dict['precision']
+    if dps >= 0 or fmt_type:
+        unique = False
 
     int_part = ''
     exponent = ''
-    sign = ''
+    sign = '-' if num[0] else ''
 
     # Now the general case
     strip_last_zero = False
     strip_zeros = False
 
-    rounding = format_dict['rounding']
+    rnd = format_dict.get('rounding', rnd)
 
-    if not fmt_type or fmt_type == 'g':
+    if not unique and (not fmt_type or fmt_type == 'g'):
         if not format_dict['alternate']:
             strip_zeros = True
             if fmt_type == 'g':
                 strip_last_zero = True
 
-        if precision < 0:
-            precision = repr_dps(prec)
-        if precision == 0:
-            precision = 1
+        if dps < 0:
+            dps = repr_dps(prec) if _pretty_repr_dps else prec_to_dps(prec)
+        if dps == 0:
+            dps = 1
 
-        _, tdigits, exp = to_digits_exp(num, max(53/blog2_10, precision), 10)
+        _, tdigits, exp = to_digits_exp(num, max(53/blog2_10, dps), 10)
         if num[1]:
-            _, exp_add = round_digits(num, tdigits, precision, 10, rounding)
-            exp += exp_add
+            _, exp = round_digits(num, tdigits, exp, dps, 10, rnd)
 
         fix0 = 0 if fmt_type else 1
-        if -4 <= exp < precision - fix0:
-            precision = max(0, precision - exp - 1)
+        if -4 <= exp < dps - fix0:
+            dps = max(0, dps - exp - 1)
         else:
             fmt_type = 'e'
-            precision = max(0, precision - 1)
+            dps = max(0, dps - 1)
 
     if num in _MAP_SPEC_STR:  # special cases
         frac_part = _MAP_SPEC_STR[num]
         if capitalize:
             frac_part = frac_part.upper()
 
+    elif unique:
+        if abs(num[2] + num[3] - prec) > 10000:
+            dps = repr_dps(prec)
+            _, digits, exp = to_digits_exp(num, dps, 10)
+            if len(digits) > dps:
+                digits, exp = round_digits(num, digits, exp, dps,
+                                           10, round_nearest)
+            prev_digits = digits
+            prev_exp = exp
+            while dps > 1:
+                dps -= 1
+                new_digits, new_exp = round_digits(num, digits, exp, dps,
+                                                   10, round_down)
+                new_str = f"{sign}{new_digits[0]}.{new_digits[1:]}e{exp}"
+                if from_str(new_str, prec, round_nearest, 10) != num:
+                    new_digits, new_exp = round_digits(num, digits, exp, dps,
+                                                       10, round_up)
+                    new_str = f"{sign}{new_digits[0]}.{new_digits[1:]}e{exp}"
+                    if from_str(new_str, prec, round_nearest, 10) != num:
+                        digits = prev_digits
+                        exp = prev_exp
+                        break
+                prev_digits = new_digits
+                prev_exp = new_exp
+            else:
+                digits = new_digits
+                exp = new_exp
+        else:
+            num = mpf_pos(num, prec, rnd)  # workaround issue 1158
+            # Here be dragons.
+            digits, exp = fpp2(num, prec, 10)
+
+        split = 1
+        if exp < -4 or exp > prec_to_dps(prec):
+            exponent = f'e{exp:+03d}'
+        else:
+            digits += "0"*(exp + 2 - len(digits))
+            if exp < 0:
+                digits = "0"*(-exp) + digits
+            else:
+                split += exp
+
+        int_part = digits[:split]
+        frac_part = digits[split:]
+
+        if frac_part or format_dict['alternate']:
+            frac_part = '.' + frac_part
+
     elif fmt_type == 'e':
-        int_part, frac_part, exponent = format_scientific(num,
-                                                          precision=precision,
-                                                          rounding=rounding)
+        int_part, frac_part, exponent = format_scientific(num, dps, rnd=rnd)
         if strip_zeros:
             frac_part = frac_part.rstrip('0')
         if frac_part or format_dict['alternate']:
@@ -1657,45 +1829,38 @@ def format_digits(num, format_dict, prec):
             exponent = exponent.replace('e', 'E')
 
     elif fmt_type == 'a':
-        int_part, frac_part, exponent = format_hexadecimal(num,
-                                                           precision=precision,
-                                                           rounding=rounding)
+        int_part, frac_part, exponent = format_hexadecimal(num, dps, rnd=rnd)
         if capitalize:
-            int_part = '0X' + int_part
+            prefix = '0X'
             frac_part = frac_part.upper()
             exponent = exponent.replace('p', 'P')
         else:
-            int_part = '0x' + int_part
+            prefix = '0x'
         if frac_part or format_dict['alternate']:
             frac_part = '.' + frac_part
 
     elif fmt_type == 'b':
-        int_part, frac_part, exponent = format_binary(num, precision=precision,
-                                                      rounding=rounding)
-        if frac_part:
+        int_part, frac_part, exponent = format_binary(num, dps, rnd=rnd)
+        if frac_part or format_dict['alternate']:
             frac_part = '.' + frac_part
-        if format_dict['alternate']:
-            int_part = '0b' + int_part
 
     else:  # fixed-point formats
-        int_part, frac_part = format_fixed(num, precision=precision,
-                                           rounding=rounding)
+        int_part, frac_part = format_fixed(num, dps, rnd=rnd)
 
         if strip_zeros:
             frac_part = frac_part.rstrip('0')
         if not frac_part and not fmt_type:
             frac_part = '0'
         if (frac_part or format_dict['alternate']
-                or (precision and not strip_last_zero)):
+                or (dps and not strip_last_zero)):
             frac_part = '.' + frac_part
 
-    sep_range = 3
+    sep_range = 3 if fmt_type not in ['a', 'A', 'b'] else 4
     sep = format_dict['frac_separators']
     if sep and frac_part:
         frac_part = fill_sep(frac_part, sep, frac_part[0], 1, sep_range)
     digits = frac_part + exponent
 
-    sign = '-' if num[0] else ''
     if sign != '-' and format_dict['sign'] != '-':
         sign = format_dict['sign']
     if fmt_type == 'f' and format_dict['no_neg_0']:
@@ -1711,9 +1876,8 @@ def format_digits(num, format_dict, prec):
 
     sep = format_dict['thousands_separators']
     width = format_dict['width']
-    min_leading = width - len(digits) - len(sign)
-    if (int_part and fmt_type not in ['a', 'b']
-            and format_dict['fill_char'] == '0' and format_dict['align'] == '='
+    min_leading = width - len(digits) - len(sign) - len(prefix)
+    if (int_part and format_dict['fill_char'] == '0' and format_dict['align'] == '='
             and min_leading > len(int_part)):
         int_part = int_part.zfill(sep_range*min_leading//(sep_range + 1) + 1
                                   if sep else min_leading)
@@ -1729,25 +1893,26 @@ def format_digits(num, format_dict, prec):
             prev = ''
         int_part = fill_sep(int_part, sep, prev, nmod, sep_range)
 
-    return sign, int_part + digits
+    return sign, prefix, int_part + digits
 
 
-def format_mpf(num, format_spec, prec):
+def format_mpf(num, format_spec, prec, rnd, _pretty_repr_dps, unique):
     format_dict = read_format_spec(format_spec)
-    sign, digits = format_digits(num, format_dict, prec)
-    nchars = len(digits) + len(sign)
+    sign, prefix, digits = format_digits(num, format_dict, prec, rnd,
+                                         _pretty_repr_dps, unique)
+    nchars = len(digits) + len(sign) + len(prefix)
     lpad, rpad = calc_padding(
             nchars, format_dict['width'], format_dict['align'])
 
     if format_dict['align'] == '=':
-        return sign + lpad*format_dict['fill_char'] + digits + \
+        return sign + prefix + lpad*format_dict['fill_char'] + digits + \
                 rpad*format_dict['fill_char']
 
-    return lpad*format_dict['fill_char'] + sign + digits \
+    return lpad*format_dict['fill_char'] + sign + prefix + digits \
             + rpad*format_dict['fill_char']
 
 
-def format_mpc(num, format_spec, prec):
+def format_mpc(num, format_spec, prec, rnd, _pretty_repr_dps, unique):
     format_dict = read_format_spec(format_spec)
 
     if format_dict['fill_char'] == '0':
@@ -1761,12 +1926,27 @@ def format_mpc(num, format_spec, prec):
                          "format specifier.")
 
     fmt_type = format_dict['type'].lower()
-    if not fmt_type:
+    if not fmt_type and format_dict['precision'] >= 0:
         format_dict['type'] = 'g'
-    sign_re, digits_re = format_digits(num[0], format_dict, prec)
+    sign_re, prefix_re, digits_re = format_digits(num[0], format_dict, prec,
+                                                  rnd, _pretty_repr_dps,
+                                                  unique)
+    digits_re = prefix_re + digits_re
     fmt_sign = format_dict['sign']
     format_dict['sign'] = '+'
-    sign_im, digits_im = format_digits(num[1], format_dict, prec)
+    sign_im, prefix_im, digits_im = format_digits(num[1], format_dict, prec,
+                                                  rnd, _pretty_repr_dps,
+                                                  unique)
+    digits_im = prefix_im + digits_im
+    if not format_dict['type']:
+        if format_dict['alternate']:
+            if 'e' not in digits_re:
+                digits_re = digits_re.rstrip('0')
+            if 'e' not in digits_im:
+                digits_im = digits_im.rstrip('0')
+        else:
+            digits_re = digits_re.removesuffix('.0')
+            digits_im = digits_im.removesuffix('.0')
     digits_im += 'j'
 
     if not fmt_type:
@@ -1793,7 +1973,7 @@ def format_mpc(num, format_spec, prec):
 #----------------------------------------------------------------------------#
 
 
-def mpf_sqrt(s, prec, rnd=round_fast):
+def mpf_sqrt(s, prec, rnd=round_down):
     """
     Compute the square root of a nonnegative mpf value. The
     result is correctly rounded.
@@ -1821,10 +2001,12 @@ def mpf_sqrt(s, prec, rnd=round_fast):
             shift += 2
     return from_man_exp(man, (exp-shift)//2, prec, rnd)
 
-def mpf_hypot(x, y, prec, rnd=round_fast):
+def mpf_hypot(x, y, prec, rnd=round_down):
     """Compute the Euclidean norm sqrt(x**2 + y**2) of two raw mpfs
     x and y."""
     if y == fzero: return mpf_abs(x, prec, rnd)
     if x == fzero: return mpf_abs(y, prec, rnd)
-    hypot2 = mpf_add(mpf_mul(x,x), mpf_mul(y,y), prec+4)
+    if x in (finf, fninf) or y in (finf, fninf):
+        return finf
+    hypot2 = mpf_add(mpf_mul(x,x), mpf_mul(y,y), prec+10, rnd)
     return mpf_sqrt(hypot2, prec, rnd)

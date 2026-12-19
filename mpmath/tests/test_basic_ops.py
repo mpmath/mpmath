@@ -1,20 +1,27 @@
+import collections
 import decimal
 import math
 import operator
 import random
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 import mpmath
-from mpmath import (ceil, fadd, fdiv, floor, fmul, fneg, fp, frac, fsub, inf,
-                    isinf, isint, isnan, isnormal, iv, monitor, mp, mpc, mpf,
-                    mpi, nan, ninf, nint, nint_distance, nstr, pi, workprec)
-from mpmath.libmp import (MPQ, MPZ, finf, fnan, fninf, fnone, fone, from_float,
-                          from_int, from_pickable, from_str, isprime, mpf_add,
-                          mpf_mul, mpf_sub, round_down, round_nearest,
-                          round_up, to_int, to_man_exp, to_pickable)
+from mpmath import (autoprec, ceil, exp, fadd, fdiv, floor, fmul, fneg, fp,
+                    frac, fsub, inf, isinf, isint, isnan, isnormal, iv,
+                    monitor, mp, mpc, mpf, mpi, nan, ninf, nint, nint_distance,
+                    nstr, pi, rand, workprec)
+from mpmath.libmp import (MPZ, finf, fnan, fninf, fnone, fone, from_float,
+                          from_int, from_str, mpf_add, mpf_mul, mpf_sub,
+                          round_down, round_nearest, round_up, to_float,
+                          to_int, to_man_exp)
+from mpmath.libmp.backend import MPQ
+from mpmath.libmp.libintmath import isprime, jacobi_symbol
 
 
 def test_type_compare():
@@ -118,6 +125,9 @@ def test_pow():
     assert inf ** mpf(0) == mpf(1)
     assert ninf ** mpf(0) == mpf(1)
     assert nan ** mpf(0) == mpf(1)
+    assert mpc(1, -inf)**3 == mpc(-inf, inf)
+    assert mpc(1, -inf)**4 == mpc(inf, inf)
+
 
 def test_mixed_misc():
     assert 1 + mpf(3) == mpf(3) + 1 == 4
@@ -149,10 +159,11 @@ def test_mpf_init():
     assert a1 != a3
     assert str(a1) == '0.300000190734863'
     assert str(a3) == '0.3'
-    pytest.raises(ValueError, lambda: mpf((1, 2, 3)))
+    pytest.raises(ValueError, lambda: mpf((1,)))
     pytest.raises(ValueError, lambda: mpf(mpi(1, 2)))
     pytest.raises(TypeError, lambda: mpf(object()))
     pytest.raises(TypeError, lambda: mpf(1 + 1j))
+    pytest.raises(ValueError, lambda: mpf(1, prec=111, dps=222))
     class SomethingReal:
         def _mpmath_(self, prec, rounding):
             return mp.make_mpf(from_str('1.3', prec, rounding))
@@ -177,6 +188,8 @@ def test_mpf_init():
     assert mpf('0x1.4ace478p+33') == mpf(11100000000.0)
     assert mpf('0x1.4ace478p+33', base=0) == mpf(11100000000.0)
     assert mpf('1.4ace478p+33', base=16) == mpf(11100000000.0)
+    assert mpf((1, 17813873926281399, -78, 54), prec=5,
+               rounding='u') == mpf('-5.9604644775390625e-8')
 
     assert mpf(float('+inf')) == +inf
     assert mpf(float('-inf')) == -inf
@@ -193,9 +206,10 @@ def test_mpc_init():
 
 def test_mpf_props():
     a = mpf(0.5)
-    assert a.man_exp == (1, -1)
-    pytest.raises(ValueError, lambda: inf.man_exp)
-    pytest.raises(ValueError, lambda: nan.man_exp)
+    with pytest.deprecated_call():
+        assert a.man_exp == (1, -1)
+        pytest.raises(ValueError, lambda: inf.man_exp)
+        pytest.raises(ValueError, lambda: nan.man_exp)
     assert a.man == 1
     assert a.exp == -1
     assert a.bc == 1
@@ -287,11 +301,11 @@ def test_arithmetic_functions():
                 assert fneg(z1) == -(+z1)
 
 def test_exact_integer_arithmetic():
-    # XXX: re-fix this so that all operations are tested with all rounding modes
     random.seed(0)
     for prec in [6, 10, 25, 40, 100, 250, 725]:
         for rounding in ['d', 'u', 'f', 'c', 'n']:
             mp.dps = prec
+            mp.rounding = rounding
             M = 10**(prec-2)
             M2 = 10**(prec//2-2)
             for i in range(10):
@@ -489,10 +503,24 @@ def test_isnan_etc():
     assert isnormal(MPQ(3, 2)) is True
     assert isnormal(MPQ(0, 1)) is False
     pytest.raises(TypeError, lambda: isnormal(object()))
+    assert isnormal(math.nextafter(0, 1)) is True  # issue 946
+    assert fp.isnormal(math.nextafter(0, 1)) is False
+    assert fp.isnormal(0.0) is False
+    assert fp.isnormal(-0.0) is False
+    assert fp.isnormal(fp.nan) is False
+    assert fp.isnormal(fp.inf) is False
+    assert fp.isnormal(fp.ninf) is False
+    assert fp.isnormal(1.0) is True
+    assert fp.isnormal(sys.float_info.min) is True
+    assert fp.isnormal(1+0j) is True
+    assert fp.isnormal(0j) is False
+    assert fp.isnormal(-0j) is False
+    assert fp.isnormal(1+1j) is True
+    assert fp.isnormal(complex('inf+1j')) is False
     assert isint(3) is True
     assert isint(0) is True
-    assert isint(int(3)) is True
-    assert isint(int(0)) is True
+    assert isint(3) is True
+    assert isint(0) is True
     assert isint(mpf(3)) is True
     assert isint(mpf(0)) is True
     assert isint(mpf(-3)) is True
@@ -555,34 +583,9 @@ def test_ctx_mag():
     assert mp.mag(MPQ(2)) == 2
     assert mp.mag(MPQ(0)) == mpf('-inf')
 
-
-def test_ctx_mp_mpnumeric():
+def test_to_man_exp():
     with pytest.deprecated_call():
-        from mpmath.ctx_mp import mpnumeric
-
-def test_to_man_exp_deprecation():
-    with pytest.deprecated_call():
-        to_man_exp(fnone)
-
-def test_rational_deprecation():
-    with pytest.deprecated_call():
-        assert mpmath.rational.mpq(1, 2) == MPQ(1, 2)
-    with pytest.deprecated_call():
-        pytest.raises(AttributeError, lambda: mpmath.rational.spam)
-
-
-def test_math2_deprecation():
-    with pytest.deprecated_call():
-        assert mpmath.math2.log == mpmath.libfp.log
-
-
-def test_to_from_pickable():
-    x = mpf(1.2)._mpf_
-    with pytest.deprecated_call():
-        assert to_pickable(x) == x
-    with pytest.deprecated_call():
-        assert from_pickable(x) == x
-
+        assert to_man_exp(fnone, signed=False) == (1, 0)
 
 def test_rand_precision():
     """
@@ -638,6 +641,7 @@ def test_issue_260():
 @example(2.675, 2)
 @example(math.inf, 3)
 @example(-math.inf, 1)
+@example(8.9884656743115795e+307, 0)
 def test_round_bulk(x, n):
     mp.prec = fp.prec
     m = mpf(x)
@@ -653,3 +657,179 @@ def test_round_bulk(x, n):
             return
         assert nstr(mr, n=14, base=16, strip_zeros=False,
                     show_zero_exponent=True, binary_exp=True) == xr.hex()
+    try:
+        xr = round(x)
+    except ValueError:
+        pytest.raises(ValueError, lambda: round(m))
+    except OverflowError:
+        pytest.raises(OverflowError, lambda: round(m))
+    else:
+        mr = round(m)
+        assert type(mr) is int
+        assert mr == xr
+
+
+def test_rounding_prop():
+    assert mp.rounding == 'n'
+    assert mp.sin(1) == mpf('0x1.aed548f090ceep-1')
+    mp.rounding = 'u'
+    assert mp.rounding == 'u'
+    assert mp.sin(1) == mpf('0x1.aed548f090cefp-1')
+    with pytest.raises(ValueError):
+        mp.rounding = 'x'
+
+
+def test_from_man_exp():
+    with pytest.raises(TypeError):
+        mp.mpf(("!", 1))
+
+
+def test_issue_985():
+    assert hash(mpc(-1)) == -2
+    assert hash(mpmath.mpc(-1000004, 1)) == -2
+    assert mpc(-1) in {1, -1}
+
+
+def test_issue_975():
+    def worker():
+        mp = mpmath.MPContext()
+        mp.quad(lambda x: mp.exp(-x**2), [-mp.inf, mp.inf]) ** 2
+    sz = 100
+    tpe = ThreadPoolExecutor(max_workers=4)
+    futures = [None]*sz
+    for i in range(sz):
+        futures[i] = tpe.submit(worker)
+    assert len(collections.Counter(f.result() for f in futures))
+
+
+def test_to_float():
+    # coverage tests
+    mp.dps = 1000
+
+    x = mpf('0b1.1111111111111111111111111111111111111'
+            '11111111111111011p-1023')
+    assert float(x).hex() == '0x0.fffffffffffffp-1022'
+    x = mpf('0b1.1111111111111111111111111111111111111'
+            '11111111111111111p-1023')
+    assert float(x).hex() == '0x1.0000000000000p-1022'
+
+    assert math.isnan(float(mpf('nan')))
+    assert float(-mpf('0x1.1p-1075')) == float.fromhex('-0x0.0000000000001p-1022')
+    assert float(mpf('0x1.1p-1075')) == float.fromhex('0x0.0000000000001p-1022')
+
+    assert to_float(mpf('0x1p3000')._mpf_) == sys.float_info.max
+    assert to_float((-mpf('0x1p3000'))._mpf_) == -sys.float_info.max
+    pytest.raises(OverflowError, lambda: to_float(mpf('0x1p3000')._mpf_,
+                                                  strict=True,
+                                                  rnd=round_nearest))
+    pytest.raises(OverflowError, lambda: to_float((-mpf('0x1p3000'))._mpf_,
+                                                  strict=True,
+                                                  rnd=round_nearest))
+
+def test_issue_1078():
+    mp.dps = 5000  # way too large
+
+    # These are adjacent denormals (in 64-bit doubles)
+    lo = mpf("0x0.0000000000001p-1022")
+    hi = mpf("0x0.0000000000002p-1022")
+
+    # Take a value that's a tiny bit below the
+    # midpoint (i.e. closer to `lo`):
+    mid = (lo + hi) / 2
+
+    # Offset of 2^-52 ULP: correctly rounds to lo
+    val_ok = mid - mpf(2) ** -(1074 + 52)
+    # Offset of 2^-53 ULP: was incorrectly rounded to hi (even)
+    val_bad = mid - mpf(2) ** -(1074 + 53)
+
+    assert float(val_ok) == float(val_bad) == float(lo)
+
+
+def test_jacobi_symbol():
+    assert jacobi_symbol(25, 41) == 1
+    assert jacobi_symbol(-23, 83) == -1
+    assert jacobi_symbol(3, 9) == 0
+    assert jacobi_symbol(42, 97) == -1
+    assert jacobi_symbol(3, 5) == -1
+    assert jacobi_symbol(7, 9) == 1
+    assert jacobi_symbol(0, 3) == 0
+    assert jacobi_symbol(0, 1) == 1
+    assert jacobi_symbol(2, 1) == 1
+    assert jacobi_symbol(1, 3) == 1
+    pytest.raises(ValueError, lambda: jacobi_symbol(3, 8))
+    assert jacobi_symbol(10, 3) == 1
+    assert jacobi_symbol(10, -3) == 1
+    assert jacobi_symbol(-10, 3) == -1
+    assert jacobi_symbol(-10, -3) == 1
+    assert jacobi_symbol(11, 3) == -1
+    assert jacobi_symbol(11, -3) == -1
+    assert jacobi_symbol(-11, 3) == 1
+    assert jacobi_symbol(-11, -3) == -1
+
+
+def test_issue_1116():
+    mp.prec = 54
+    x = mpf('0x1.d55368e2bef2p-4')
+    assert repr(x) != "mpf('0.11458149882303958')"
+    assert eval(repr(x)) == x
+
+
+def test_eval_repr_roundtrip():
+    for _ in range(10):
+        prec = random.randint(10, 1001)
+        with workprec(prec):
+            for _ in range(1000):
+                x = rand()
+                assert eval(repr(x)) == x, (prec, x)
+                n = random.randint(-100, 300)
+                if n > 0:
+                    x *= 10**n
+                elif x < 0:
+                    x /= 10**n
+                assert eval(repr(x)) == x, (prec, x)
+
+
+def test_issue_1135():
+    for _ in range(100):
+        n = 4
+        barrier = threading.Barrier(n)
+        bad = []
+
+        def worker(index):
+            mp = mpmath.MPContext()
+
+            for iteration in range(100):
+                mp.prec = 100 + 100 * iteration + 10 * index
+                barrier.wait()
+
+                value = float(+mp.pi)
+                if value != math.pi:
+                    bad.append((mp.prec, value))
+
+        threads = [threading.Thread(target=worker, args=(i,))
+                   for i in range(n)]
+
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert not bad
+
+
+def test_autoprec_verbose(capsys):
+    x = 1e-10
+    f = lambda t: exp(t) - 1
+    assert autoprec(f, verbose=True)(x) != f(x)
+    captured = capsys.readouterr()
+    assert captured.out.find("autoprec: target=53") >= 0
+
+
+def test_issue_1251():
+    a = (0, MPZ(422212465065985), -48, 49)
+    b = (0, MPZ(4820814132776970826625886277023487807566608981348378505904129),
+         -249, 202)
+    s_ab = mpf_sub(a, b, 1, 'n')
+    assert s_ab == (0, MPZ(1), 0, 1)
+    s_ba = mpf_sub(b, a, 1, 'n')
+    assert s_ba == (1, MPZ(1), 0, 1)

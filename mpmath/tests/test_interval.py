@@ -309,6 +309,20 @@ def test_interval_complex():
         assert iv.cos(2+3j).ae(mp.cos(2+3j))
         assert iv.sin(2+3j).ae(mp.sin(2+3j))
 
+@pytest.mark.parametrize("real, imag",
+                         [(1, 2),
+                          ([1, 3], [2, 5]),
+                          ([-3, 1], [-5, -2]),
+                          ([1, 3], [-2, 5]),
+                         ])
+def test_interval_complex_conjugate(real, imag):
+    z = iv.mpc(real, imag)
+    expected = iv.mpc(real, -z.imag)
+    conjugate = z.conjugate()
+    assert conjugate == expected
+    assert conjugate.conjugate() == z
+    assert iv.conj(z) == expected
+
 def test_interval_complex_arg():
     assert iv.arg(3) == 0
     assert iv.arg(0) == 0
@@ -371,9 +385,8 @@ def test_interval_ae():
 def test_interval_nstr():
     iv.dps = n = 30
     x = mpi(1, 2)
-    # FIXME: error_dps should not be necessary
-    assert iv.nstr(x, n, mode='plusminus', error_dps=6) == '1.5 +- 0.5'
-    assert iv.nstr(x, n, mode='plusminus', use_spaces=False, error_dps=6) == '1.5+-0.5'
+    assert iv.nstr(x, n, mode='plusminus') == '1.5 +- 0.5'
+    assert iv.nstr(x, n, mode='plusminus', use_spaces=False) == '1.5+-0.5'
     assert iv.nstr(x, n, mode='percent') == '1.5 (33.33%)'
     assert iv.nstr(x, n, mode='brackets', use_spaces=False) == '[1.0,2.0]'
     assert iv.nstr(x, n, mode='brackets' , brackets=('<', '>')) == '<1.0, 2.0>'
@@ -383,6 +396,8 @@ def test_interval_nstr():
     assert iv.nstr(mpi('1e123', '1e129'), n, mode='diff') == '[1.0e+123, 1.0e+129]'
     exp = iv.exp
     assert iv.nstr(iv.exp(mpi('5000.1')), n, mode='diff') == '3.2797365856787867069110487[0926, 1191]e+2171'
+    assert iv.nstr(iv.mpc(3, 4)) == '([3.0, 3.0] + [4.0, 4.0]*j)'
+    pytest.raises(ValueError, lambda: iv.nstr(x, mode='spam'))
 
 def test_mpi_from_str():
     assert iv.convert('1.5 +- 0.5') == mpi(mpf('1.0'), mpf('2.0'))
@@ -448,3 +463,55 @@ def test_issue_258():
     b = 0.5
     pytest.raises(ValueError, lambda: min(a, b))
     pytest.raises(ValueError, lambda: max(a, b))
+
+def test_mpi_mag():
+    assert iv.mag(iv.mpc(3, 4)) == 4
+
+def test_interval_atan2_encloses():
+    # The enclosure of atan2() must contain the exact value, see also
+    # iv.arg() of complex intervals.
+    for y, x in ((-1.4003927969588088, 0.5), (1.4003927969588088, 0.5),
+                 (-1.4003927969588088, -0.5), (1.4003927969588088, -0.5),
+                 (0.3, 0.7), (-2.5, 1.25), (7.0, -3.0), (-1e-5, -2.0)):
+        r = iv.atan2(y, x)
+        with mp.workdps(50):
+            t = mp.atan2(y, x)
+        assert r.a <= t <= r.b
+        z = iv.arg(iv.mpc(x, y))
+        assert z.a <= t <= z.b
+
+def test_interval_atan2_real_line():
+    assert iv.atan2(0, iv.mpf([1, 2])) == 0
+    assert iv.atan2(0, iv.mpf([-2, -1])) == iv.pi
+    r = iv.atan2(0, iv.mpf([-1, 1]))
+    assert r.a == 0 and r.b == iv.pi.b
+    r = iv.arg(iv.mpf([-1, 0]))
+    assert r.a == 0 and r.b == iv.pi.b
+
+def test_interval_loggamma_encloses():
+    # loggamma() must honour directed rounding for 0 < x < 0.5 and
+    # for x close to the pole at 0.
+    for x in (0.39304457725914843, 0.1, 0.25, 0.49, 1e-30):
+        r = iv.loggamma(x)
+        with mp.workdps(50):
+            t = mp.loggamma(x)
+        assert r.a <= r.b
+        assert r.a <= t <= r.b
+
+def test_interval_repr():
+    assert repr(iv.mpf([1, 2])) == "mpi('1.0', '2.0')"
+    assert (repr(iv.mpc([1, 2], [3, 4]))
+            == "iv.mpc(mpi('1.0', '2.0'), mpi('3.0', '4.0'))")
+
+def test_interval_str():
+    assert str(iv.mpc([1, 2], [3, 4])) == '([1.0, 2.0] + [3.0, 4.0]*j)'
+
+def test_interval_hypsum():
+    assert 2.2795853023360673 in iv.hyp0f1(1, 1)
+    pytest.raises(iv.NoConvergence, lambda: iv.hyp0f1(1, 1, maxterms=10))
+    pytest.raises(iv.NoConvergence, lambda: iv.hyp0f1(-1, 1, maxterms=10))
+
+def test_interval_ei():
+    assert 1.8951178163559368 in iv.ei(1)
+    assert 4.9542343560018898 in iv.ei(2)
+    assert 2.7155527448538798e+41 in iv.ei(100)

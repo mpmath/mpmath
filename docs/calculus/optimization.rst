@@ -4,7 +4,7 @@ Root-finding and optimization
 Root-finding (``findroot``)
 ...........................
 
-.. autofunction:: mpmath.findroot(f, x0, solver=Secant, tol=None, verbose=False, verify=True, **kwargs)
+.. autofunction:: mpmath.findroot
 
 Solvers
 ^^^^^^^
@@ -21,9 +21,4 @@ Solvers
 .. autoclass:: mpmath.calculus.optimization.Ridder
 .. autoclass:: mpmath.calculus.optimization.ANewton
 .. autoclass:: mpmath.calculus.optimization.MDNewton
-
-
-.. Minimization and maximization (``findmin``, ``findmax``)
-.. ........................................................
-
-.. (To be added.)
+.. autoclass:: mpmath.calculus.optimization.Brent

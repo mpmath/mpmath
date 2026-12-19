@@ -1,5 +1,6 @@
 from ..libmp.backend import MPQ
 from .functions import defun, defun_wrapped
+import math
 
 def _check_need_perturb(ctx, terms, prec, discard_known_zeros):
     perturb = recompute = False
@@ -48,6 +49,26 @@ def _check_need_perturb(ctx, terms, prec, discard_known_zeros):
             perturb = recompute = True
     return perturb, recompute, extraprec, discard
 
+@defun
+def _set_hyper_kwargs(ctx, eliminate, eliminate_all,
+                      force_series, asymp_tol, maxprec,
+                      maxterms, zeroprec, infprec, verbose):
+    if asymp_tol is None:
+        asymp_tol = ctx.eps/4
+    if maxprec is None:
+        maxprec = ctx._default_hyper_maxprec(ctx.prec)
+    kwargs = dict(eliminate=eliminate, eliminate_all=eliminate_all,
+                  force_series=force_series, asymp_tol=asymp_tol,
+                  maxprec=maxprec, verbose=verbose)
+    if zeroprec:
+        kwargs['zeroprec'] = zeroprec
+    if infprec:
+        kwargs['infprec'] = infprec
+    if maxterms:
+        kwargs['maxterms'] = maxterms
+
+    return kwargs
+
 _hypercomb_msg = """
 hypercomb() failed to converge to the requested %i bits of accuracy
 using a working precision of %i bits. The function value may be zero or
@@ -56,7 +77,13 @@ infinite; try passing zeroprec=N or infprec=M to bound finite values between
 """
 
 @defun
-def hypercomb(ctx, function, params=[], discard_known_zeros=True, **kwargs):
+def hypercomb(ctx, function, params=[], discard_known_zeros=True,
+              *, eliminate=True, eliminate_all=False,
+              force_series=False, asymp_tol=None, maxprec=None,
+              maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     orig = ctx.prec
     sumvalue = ctx.zero
     dist = ctx.nint_distance
@@ -70,7 +97,7 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True, **kwargs):
     perturbed_reference_value = None
     hextra = 0
     try:
-        while 1:
+        while True:
             ctx.prec += 10
             if ctx.prec > maxprec:
                 raise ValueError(_hypercomb_msg % (orig, ctx.prec))
@@ -112,8 +139,8 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True, **kwargs):
                 w_s, c_s, alpha_s, beta_s, a_s, b_s, z = term_data
                 if verbose:
                     print()
-                    print("  Evaluating term %i/%i : %iF%i" % \
-                        (term_index+1, len(terms), len(a_s), len(b_s)))
+                    print(f"  Evaluating term {term_index+1}/{len(terms)} : "
+                          f"{len(a_s)}F{len(b_s)}")
                     print("    powers", ctx.nstr(w_s), ctx.nstr(c_s))
                     print("    gamma", ctx.nstr(alpha_s), ctx.nstr(beta_s))
                     print("    hyper", ctx.nstr(a_s), ctx.nstr(b_s))
@@ -192,10 +219,15 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True, **kwargs):
     return +sumvalue
 
 @defun
-def hyper(ctx, a_s, b_s, z, **kwargs):
+def hyper(ctx, a_s, b_s, z, *, eliminate=True, eliminate_all=False,
+          force_series=False, asymp_tol=None, maxprec=None,
+          maxterms=None, zeroprec=None, infprec=None, verbose=False):
     """
     Hypergeometric function, general case.
     """
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     z = ctx.convert(z)
     if ctx.isnan(z):
         return ctx.nan
@@ -204,12 +236,11 @@ def hyper(ctx, a_s, b_s, z, **kwargs):
     a_s = [ctx._convert_param(a) for a in a_s]
     b_s = [ctx._convert_param(b) for b in b_s]
     # Reduce degree by eliminating common parameters
-    if kwargs.get('eliminate', True):
-        elim_nonpositive = kwargs.get('eliminate_all', False)
+    if eliminate:
         i = 0
         while i < q and a_s:
             b = b_s[i]
-            if b in a_s and (elim_nonpositive or not ctx.isnpint(b[0])):
+            if b in a_s and (eliminate_all or not ctx.isnpint(b[0])):
                 a_s.remove(b)
                 b_s.remove(b)
                 p -= 1
@@ -231,41 +262,81 @@ def hyper(ctx, a_s, b_s, z, **kwargs):
         elif q == 0: return ctx._hyp2f0(a_s, b_s, z, **kwargs)
     elif p == q+1:
         return ctx._hypq1fq(p, q, a_s, b_s, z, **kwargs)
-    elif p > q+1 and not kwargs.get('force_series'):
+    elif p > q+1 and not force_series:
         return ctx._hyp_borel(p, q, a_s, b_s, z, **kwargs)
     coeffs, types = zip(*(a_s+b_s))
     return ctx.hypsum(p, q, types, coeffs, z, **kwargs)
 
 @defun
-def hyp0f1(ctx,b,z,**kwargs):
+def hyp0f1(ctx, b, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([],[b],z,**kwargs)
 
 @defun
-def hyp1f1(ctx,a,b,z,**kwargs):
+def hyp1f1(ctx, a, b, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a],[b],z,**kwargs)
 
 @defun
-def hyp1f2(ctx,a1,b1,b2,z,**kwargs):
+def hyp1f2(ctx, a1, b1, b2, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a1],[b1,b2],z,**kwargs)
 
 @defun
-def hyp2f1(ctx,a,b,c,z,**kwargs):
+def hyp2f1(ctx, a, b, c, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a,b],[c],z,**kwargs)
 
 @defun
-def hyp2f2(ctx,a1,a2,b1,b2,z,**kwargs):
+def hyp2f2(ctx, a1, a2, b1, b2, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a1,a2],[b1,b2],z,**kwargs)
 
 @defun
-def hyp2f3(ctx,a1,a2,b1,b2,b3,z,**kwargs):
+def hyp2f3(ctx, a1, a2, b1, b2, b3, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a1,a2],[b1,b2,b3],z,**kwargs)
 
 @defun
-def hyp2f0(ctx,a,b,z,**kwargs):
+def hyp2f0(ctx, a, b, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a,b],[],z,**kwargs)
 
 @defun
-def hyp3f2(ctx,a1,a2,a3,b1,b2,z,**kwargs):
+def hyp3f2(ctx, a1, a2, a3, b1, b2, z, *, eliminate=True, eliminate_all=False,
+           force_series=False, asymp_tol=None, maxprec=None,
+           maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     return ctx.hyper([a1,a2,a3],[b1,b2],z,**kwargs)
 
 @defun_wrapped
@@ -302,7 +373,7 @@ def _hyp0f1(ctx, b_s, z, **kwargs):
             finally:
                 ctx.prec = orig
             if ctx._is_real_type(b) and ctx._is_real_type(z):
-                v = ctx._re(v)
+                v = v.real
             return +v
         except ctx.NoConvergence:
             pass
@@ -315,7 +386,7 @@ def _hyp1f1(ctx, a_s, b_s, z, **kwargs):
     if not z:
         return ctx.one+z
     magz = ctx.mag(z)
-    if magz >= 7 and not (ctx.isint(a) and ctx.re(a) <= 0):
+    if magz >= 7 and not ctx.isnpint(a):
         if ctx.isinf(z) and ctx.sign(a) == ctx.sign(b) == ctx.sign(z) == 1:
             return ctx.inf
         if ctx.isinf(magz):
@@ -323,7 +394,7 @@ def _hyp1f1(ctx, a_s, b_s, z, **kwargs):
         try:
             try:
                 ctx.prec += magz
-                sector = ctx._im(z) < 0
+                sector = z.imag < 0
                 def h(a,b):
                     if sector:
                         E = ctx.expjpi(ctx.fneg(a, exact=True))
@@ -335,7 +406,7 @@ def _hyp1f1(ctx, a_s, b_s, z, **kwargs):
                     return T1, T2
                 v = ctx.hypercomb(h, [a,b], force_series=True)
                 if ctx._is_real_type(a) and ctx._is_real_type(b) and ctx._is_real_type(z):
-                    v = ctx._re(v)
+                    v = v.real
                 return +v
             except ctx.NoConvergence:
                 pass
@@ -351,7 +422,7 @@ def _hyp2f1_gosper(ctx,a,b,c,z,**kwargs):
     orig = ctx.prec
     maxprec = kwargs.get('maxprec', 100*orig)
     extra = 10
-    while 1:
+    while True:
         ctx.prec = orig + extra
         #a = ctx.convert(_a)
         #b = ctx.convert(_b)
@@ -377,7 +448,7 @@ def _hyp2f1_gosper(ctx,a,b,c,z,**kwargs):
         nprint = ctx.nprint
         mag = ctx.mag
         maxmag = ctx.ninf
-        while 1:
+        while True:
             kch = k+ch
             kakbz = (k+a)*(k+b)*z / (4*(k+1)*kch*(k+c1h))
             d1 = kakbz*(e-(k+cba)*d*g)
@@ -405,9 +476,9 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
     if z == 1:
         # TODO: the following logic can be simplified
         convergent = ctx.re(c-a-b) > 0
-        finite = (ctx.isint(a) and a <= 0) or (ctx.isint(b) and b <= 0)
-        zerodiv = ctx.isint(c) and c <= 0 and not \
-            ((ctx.isint(a) and c <= a <= 0) or (ctx.isint(b) and c <= b <= 0))
+        finite = ctx.isnpint(a) or ctx.isnpint(b)
+        zerodiv = ctx.isnpint(c) and not \
+            ((ctx.isnpint(a) and c <= a) or (ctx.isnpint(b) and c <= b))
         #print "bz", a, b, c, z, convergent, finite, zerodiv
         # Gauss's theorem gives the value if convergent
         if (convergent or finite) and not zerodiv:
@@ -428,9 +499,8 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
         return ctx.nan
 
     # Hit zero denominator unless numerator goes to 0 first
-    if ctx.isint(c) and c <= 0:
-        if (ctx.isint(a) and c <= a <= 0) or \
-           (ctx.isint(b) and c <= b <= 0):
+    if ctx.isnpint(c):
+        if (ctx.isnpint(a) and c <= a) or (ctx.isnpint(b) and c <= b):
             pass
         else:
             # Pole in series
@@ -441,8 +511,8 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
     # Fast case: standard series converges rapidly,
     # possibly in finitely many terms
     if ctx.isfinite(z) and (absz <= 0.8 or
-                            (ctx.isint(a) and -1000 <= a <= 0) or
-                            (ctx.isint(b) and -1000 <= b <= 0)):
+                            (ctx.isnpint(a) and -1000 <= a) or
+                            (ctx.isnpint(b) and -1000 <= b)):
         try:
             return ctx.hypsum(2, 1, (atype, btype, ctype), [a, b, c], z, **kwargs)
         except ctx.NoConvergence:
@@ -495,7 +565,7 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
     absz = abs(z)
     ispoly = False
     for a in a_s:
-        if ctx.isint(a) and a <= 0:
+        if ctx.isnpint(a):
             ispoly = True
             break
     # Direct summation
@@ -506,9 +576,7 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
             if absz > 1.1 or ispoly:
                 raise
     # Use expansion at |z-1| -> 0.
-    # Reference: Wolfgang Buhring, "Generalized Hypergeometric Functions at
-    #   Unit Argument", Proc. Amer. Math. Soc., Vol. 114, No. 1 (Jan. 1992),
-    #   pp.145-153
+    # Reference: [Buhring]_
     # The current implementation has several problems:
     # 1. We only implement it for 3F2. The expansion coefficients are
     #    given by extremely messy nested sums in the higher degree cases
@@ -553,7 +621,7 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
     # Problem: the convergence acceleration degenerates as |z-1| -> 0,
     # except for special cases. Everywhere else, the Shanks transformation
     # is very efficient.
-    if absz < 1.1 and ctx._re(z) <= 1:
+    if absz < 1.1 and z.real <= 1:
 
         def term(kk, _cache={0:ctx.one}):
             k = int(kk)
@@ -624,7 +692,7 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
             yield sum(ctx.loggamma(a+k0) for a in a_s) - \
                 sum(ctx.loggamma(b+k0) for b in b2) + k0*ctx.log(z)
             i = 0
-            while 1:
+            while True:
                 v = sum(ctx.psi(i,a+k0) for a in a_s) - \
                     sum(ctx.psi(i,b+k0) for b in b2)
                 if i == 0:
@@ -722,7 +790,8 @@ def _hyp_borel(ctx, p, q, a_s, b_s, z, **kwargs):
             t = term(k)
             s += t
             if abs(t) <= tol:
-                return s
+                ctx.prec = prec
+                return +s
     finally:
         ctx.prec = prec
     if p <= q+3:
@@ -783,7 +852,7 @@ def _hyp2f2(ctx, a_s, b_s, z, **kwargs):
                     s1 = 0
                     k = 0
                     tprev = 0
-                    while 1:
+                    while True:
                         if k not in c:
                             uu1 = 1-B2+2*a1+a1**2+2*a2+a2**2-A2*B2+a1*a2+b1*b2+(2*B2-3*(A2+1))*k+2*k**2
                             uu2 = (k-A2+b1-1)*(k-A2+b2-1)*(k-X-2)
@@ -807,7 +876,8 @@ def _hyp2f2(ctx, a_s, b_s, z, **kwargs):
                 v = ctx.hypercomb(h, [a1,a2,b1,b2], force_series=True, maxterms=4*ctx.prec)
                 if sum(ctx._is_real_type(u) for u in [a1,a2,b1,b2,z]) == 5:
                     v = ctx.re(v)
-                return v
+                ctx.prec = orig
+                return +v
             except ctx.NoConvergence:
                 pass
         finally:
@@ -857,7 +927,7 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
                     s2 = 0
                     k = 0
                     tprev = 0
-                    while 1:
+                    while True:
                         if k not in c:
                             uu1 = (3*k**2+(-6*a1+2*b1+2*b2-4)*k + 3*a1**2 - \
                                 (b1-b2)**2 - 2*a1*(b1+b2-2) + MPQ(1,4))
@@ -888,7 +958,8 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
                 v = ctx.hypercomb(h, [a1,b1,b2], force_series=True, maxterms=4*ctx.prec)
                 if sum(ctx._is_real_type(u) for u in [a1,b1,b2,z]) == 4:
                     v = ctx.re(v)
-                return v
+                ctx.prec = orig
+                return +v
             except ctx.NoConvergence:
                 pass
         finally:
@@ -940,7 +1011,7 @@ def _hyp2f3(ctx, a_s, b_s, z, **kwargs):
                     s2 = 0
                     k = 0
                     tprev = 0
-                    while 1:
+                    while True:
                         if k not in c:
                             uu1 = (k-2*X-3)*(k-2*X-2*b1-1)*(k-2*X-2*b2-1)*\
                                 (k-2*X-2*b3-1)
@@ -973,7 +1044,8 @@ def _hyp2f3(ctx, a_s, b_s, z, **kwargs):
                 v = ctx.hypercomb(h, [a1,a2,b1,b2,b3], force_series=True, maxterms=4*ctx.prec)
                 if sum(ctx._is_real_type(u) for u in [a1,a2,b1,b2,b3,z]) == 6:
                     v = ctx.re(v)
-                return v
+                ctx.prec = orig
+                return +v
             except ctx.NoConvergence:
                 pass
         finally:
@@ -1003,7 +1075,13 @@ def _hyp2f0(ctx, a_s, b_s, z, **kwargs):
     return ctx.hypercomb(h, [a, 1+a-b], **kwargs)
 
 @defun
-def meijerg(ctx, a_s, b_s, z, r=1, series=None, **kwargs):
+def meijerg(ctx, a_s, b_s, z, r=1, series=None, *, eliminate=True,
+            eliminate_all=False, force_series=False, asymp_tol=None,
+            maxprec=None, maxterms=None, zeroprec=None, infprec=None,
+            verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     an, ap = a_s
     bm, bq = b_s
     n = len(an)
@@ -1023,7 +1101,7 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, **kwargs):
                 series = 2
             else:
                 series = 1
-    if kwargs.get('verbose'):
+    if verbose:
         print("Meijer G m,n,p,q,series =", m,n,p,q,series)
     if series == 1:
         def h(*args):
@@ -1064,8 +1142,93 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, **kwargs):
             return terms
     return ctx.hypercomb(h, a+b, **kwargs)
 
+@defun
+def foxh(ctx, aA_s, bB_s, z, r=1, series=None,
+         *, eliminate=True, eliminate_all=False,
+         force_series=False, asymp_tol=None, maxprec=None,
+         maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
+    aAn, aAp = aA_s
+    bBm, bBq = bB_s
+    n = len(aAn)
+    p = n + len(aAp)
+    m = len(bBm)
+    q = m + len(bBq)
+    aA = aAn+aAp
+    bB = bBm+bBq
+    a = [ctx.convert(a) for a, _ in aA]
+    b = [ctx.convert(b) for b, _ in bB]
+    A = [A for _, A in aA]
+    B = [B for _, B in bB]
+    z = ctx.convert(z)
+    r = ctx.convert(r)
+
+    A = [ctx._convert_param(Ai) for Ai in A]
+    B = [ctx._convert_param(Bj) for Bj in B]
+
+    if not all(Ai > 0 and (AiType == 'Z' or AiType == 'Q') for Ai, AiType in A + B):
+        raise NotImplementedError("All A and B must be positive rationals")
+
+    # Find L.C.M. of denominators
+    D = math.lcm(*[Ai.denominator if AiType == 'Q' else 1 for Ai, AiType in A + B])
+
+    # Convert rationals to integers using common denominator
+    A = [Ai.numerator * (D // Ai.denominator) if AiType == 'Q' else Ai * D for Ai, AiType in A]
+    B = [Bi.numerator * (D // Bi.denominator) if BiType == 'Q' else Bi * D for Bi, BiType in B]
+    r = r / D
+    prefactor = ctx.convert(D)
+
+    # Expand using Gauss Multiplication Formula
+    a_tilde = []
+    for ai, Ai in zip(a, A):
+        for k in range(Ai):
+            a_tilde.append((ai + k) / Ai)
+
+    b_tilde = []
+    for bj, Bj in zip(b, B):
+        for k in range(Bj):
+            b_tilde.append((bj + k) / Bj)
+
+    m_tilde = sum(B[:m])
+    n_tilde = sum(A[:n])
+
+    a_star = ctx.convert(sum(A[:n]) - sum(A[n:]) + sum(B[:m]) - sum(B[m:]))
+    c_star = m + n - (ctx.convert(p) + q) / 2
+
+    beta = ctx.one
+    for Ai in A:
+        beta /= Ai**Ai
+    for Bj in B:
+        beta *= Bj**Bj
+
+    # Compute M factor = prod(B_j^(b_j - 1/2)) / prod(A_i^(a_i - 1/2))
+    M = ctx.one
+    for bj, Bj in zip(b, B):
+        M *= Bj**(bj - ctx.one/2)
+    for ai, Ai in zip(a, A):
+        M /= Ai**(ai - ctx.one/2)
+
+    prefactor *= (2 * ctx.pi)**(c_star - a_star/2) * M
+
+    return prefactor * meijerg(
+        ctx,
+        [a_tilde[:n_tilde], a_tilde[n_tilde:]],
+        [b_tilde[:m_tilde], b_tilde[m_tilde:]],
+        z / (beta ** r),
+        r,
+        series=series,
+        **kwargs
+    )
+
 @defun_wrapped
-def appellf1(ctx,a,b1,b2,c,x,y,**kwargs):
+def appellf1(ctx, a, b1, b2, c, x, y, *, eliminate=True, eliminate_all=False,
+             force_series=False, asymp_tol=None, maxprec=None,
+             maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     # Assume x smaller
     # We will use x for the outer loop
     if abs(x) > abs(y):
@@ -1073,6 +1236,10 @@ def appellf1(ctx,a,b1,b2,c,x,y,**kwargs):
         b1, b2 = b2, b1
     def ok(x):
         return abs(x) < 0.99
+    # With fixed precision, hyp2f1() can be less accurate than
+    # the double series used for ok(x).
+    if x == y and not (ctx._fixed_precision and ok(x)):
+        return ctx.hyp2f1(a, b1+b2, c, x, **kwargs)
     # Finite cases
     if ctx.isnpint(a):
         pass
@@ -1094,13 +1261,25 @@ def appellf1(ctx,a,b1,b2,c,x,y,**kwargs):
     return ctx.hyper2d({'m+n':[a],'m':[b1],'n':[b2]}, {'m+n':[c]}, x,y, **kwargs)
 
 @defun
-def appellf2(ctx,a,b1,b2,c1,c2,x,y,**kwargs):
+def appellf2(ctx, a, b1, b2, c1, c2, x, y,
+             *, eliminate=True, eliminate_all=False,
+             force_series=False, asymp_tol=None, maxprec=None,
+             maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     # TODO: continuation
     return ctx.hyper2d({'m+n':[a],'m':[b1],'n':[b2]},
         {'m':[c1],'n':[c2]}, x,y, **kwargs)
 
 @defun
-def appellf3(ctx,a1,a2,b1,b2,c,x,y,**kwargs):
+def appellf3(ctx, a1, a2, b1, b2, c, x, y,
+             *, eliminate=True, eliminate_all=False,
+             force_series=False, asymp_tol=None, maxprec=None,
+             maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     outer_polynomial = ctx.isnpint(a1) or ctx.isnpint(b1)
     inner_polynomial = ctx.isnpint(a2) or ctx.isnpint(b2)
     if not outer_polynomial:
@@ -1110,12 +1289,20 @@ def appellf3(ctx,a1,a2,b1,b2,c,x,y,**kwargs):
     return ctx.hyper2d({'m':[a1,b1],'n':[a2,b2]}, {'m+n':[c]},x,y,**kwargs)
 
 @defun
-def appellf4(ctx,a,b,c1,c2,x,y,**kwargs):
+def appellf4(ctx, a, b, c1, c2, x, y,
+             *, eliminate=True, eliminate_all=False,
+             force_series=False, asymp_tol=None, maxprec=None,
+             maxterms=None, zeroprec=None, infprec=None, verbose=False):
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     # TODO: continuation
     return ctx.hyper2d({'m+n':[a,b]}, {'m':[c1],'n':[c2]},x,y,**kwargs)
 
 @defun
-def hyper2d(ctx, a, b, x, y, **kwargs):
+def hyper2d(ctx, a, b, x, y, *, eliminate=True, eliminate_all=False,
+            force_series=False, asymp_tol=None, maxprec=None,
+            maxterms=None, zeroprec=None, infprec=None, verbose=False):
     r"""
     Sums the generalized 2D hypergeometric series
 
@@ -1188,7 +1375,8 @@ def hyper2d(ctx, a, b, x, y, **kwargs):
     product of two Gaussian hypergeometric functions::
 
         >>> from mpmath import mp, mpf, hyper2d, hyp2f1, exp
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> x, y = mpf(0.25), mpf(0.5)
         >>> hyper2d({'m':1,'n':1}, {}, x,y)
         2.666666666666666666666667
@@ -1209,7 +1397,8 @@ def hyper2d(ctx, a, b, x, y, **kwargs):
     Six of the 34 Horn functions, G1-G3 and H1-H3::
 
         >>> from mpmath import mp, hyper2d, nsum, fac, inf, rf
-        >>> mp.dps = 10; mp.pretty = True
+        >>> mp.dps = 10
+        >>> mp.pretty = True
         >>> x, y = 0.0625, 0.125
         >>> a1,a2,b1,b2,c1,c2,d = 1.1,-1.2,-1.3,-1.4,1.5,-1.6,1.7
         >>> hyper2d({'m+n':a1,'n-m':b1,'m-n':b2},{},x,y)  # G1
@@ -1250,6 +1439,9 @@ def hyper2d(ctx, a, b, x, y, **kwargs):
     3. [Weisstein]_ http://mathworld.wolfram.com/AppellHypergeometricFunction.html
 
     """
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     x = ctx.convert(x)
     y = ctx.convert(y)
     def parse(dct, key):
@@ -1272,8 +1464,8 @@ def hyper2d(ctx, a, b, x, y, **kwargs):
     b_m = parse(b, 'm')
     b_n = parse(b, 'n')
     b_m_add_n = parse(b, 'm+n')
-    if a: raise ValueError("unsupported key: %r" % a.keys()[0])
-    if b: raise ValueError("unsupported key: %r" % b.keys()[0])
+    if a: raise ValueError(f"unsupported key: {a.keys()[0]!r}")
+    if b: raise ValueError(f"unsupported key: {b.keys()[0]!r}")
     s = 0
     outer = ctx.one
     m = ctx.mpf(0)
@@ -1283,7 +1475,7 @@ def hyper2d(ctx, a, b, x, y, **kwargs):
     try:
         ctx.prec += 10
         tol = +ctx.eps
-        while 1:
+        while True:
             inner_sign = 1
             outer_sign = 1
             inner_a = list(a_n)
@@ -1353,7 +1545,9 @@ def kampe_de_feriet(ctx,a,b,c,d,e,f,x,y,**kwargs):
 """
 
 @defun
-def bihyper(ctx, a_s, b_s, z, **kwargs):
+def bihyper(ctx, a_s, b_s, z, *, eliminate=True, eliminate_all=False,
+            force_series=False, asymp_tol=None, maxprec=None,
+            maxterms=None, zeroprec=None, infprec=None, verbose=False):
     r"""
     Evaluates the bilateral hypergeometric series
 
@@ -1375,7 +1569,8 @@ def bihyper(ctx, a_s, b_s, z, **kwargs):
     The value of `\,_2H_2` at `z = 1` is given by Dougall's formula::
 
         >>> from mpmath import mp, bihyper, mpf, hyper, gammaprod
-        >>> mp.dps = 25; mp.pretty = True
+        >>> mp.dps = 25
+        >>> mp.pretty = True
         >>> a,b,c,d = 0.5, 1.5, 2.25, 3.25
         >>> bihyper([a,b],[c,d],1)
         -14.49118026212345786148847
@@ -1400,6 +1595,9 @@ def bihyper(ctx, a_s, b_s, z, **kwargs):
     2. [Wikipedia]_ http://en.wikipedia.org/wiki/Bilateral_hypergeometric_series
 
     """
+    kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
+                                   force_series, asymp_tol, maxprec,
+                                   maxterms, zeroprec, infprec, verbose)
     z = ctx.convert(z)
     c_s = a_s + b_s
     p = len(a_s)

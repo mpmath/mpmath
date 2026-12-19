@@ -33,7 +33,7 @@ class Newton:
         if len(x0) == 1:
             self.x0 = x0[0]
         else:
-            raise ValueError('expected 1 starting point, got %i' % len(x0))
+            raise ValueError(f'expected 1 starting point, got {len(x0)}')
         self.f = f
         if 'df' not in kwargs:
             def df(x):
@@ -78,7 +78,7 @@ class Secant:
             self.x0 = x0[0]
             self.x1 = x0[1]
         else:
-            raise ValueError('expected 1 or 2 starting points, got %i' % len(x0))
+            raise ValueError(f'expected 1 or 2 starting points, got {len(x0)}')
         self.f = f
 
     def __iter__(self):
@@ -120,7 +120,7 @@ class MNewton:
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if not len(x0) == 1:
-            raise ValueError('expected 1 starting point, got %i' % len(x0))
+            raise ValueError(f'expected 1 starting point, got {len(x0)}')
         self.x0 = x0[0]
         self.f = f
         if 'df' not in kwargs:
@@ -177,7 +177,7 @@ class Halley:
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if not len(x0) == 1:
-            raise ValueError('expected 1 starting point, got %i' % len(x0))
+            raise ValueError(f'expected 1 starting point, got {len(x0)}')
         self.x0 = x0[0]
         self.f = f
         if 'df' not in kwargs:
@@ -244,8 +244,7 @@ class Muller:
             self.x1 = x0[1]
             self.x2 = x0[2]
         else:
-            raise ValueError('expected 1, 2 or 3 starting points, got %i'
-                             % len(x0))
+            raise ValueError(f'expected 1, 2 or 3 starting points, got {len(x0)}')
         self.f = f
         self.verbose = kwargs['verbose']
 
@@ -283,7 +282,6 @@ class Muller:
             error = abs(x2 - x1)
             yield x2, error
 
-# TODO: consider raising a ValueError when there's no sign change in a and b
 class Bisection:
     """
     1d-solver generating pairs of approximative root and error.
@@ -305,19 +303,25 @@ class Bisection:
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if len(x0) != 2:
-            raise ValueError('expected interval of 2 points, got %i' % len(x0))
+            raise ValueError(f'expected interval of 2 points, got {len(x0)}')
         self.f = f
-        self.a = x0[0]
-        self.b = x0[1]
+        self.a, self.b = x0
+        self.maxsteps = 2*ctx.prec + ctx.ceil(ctx.log2(abs(self.a - self.b)))
 
     def __iter__(self):
+        ctx = self.ctx
         f = self.f
         a = self.a
         b = self.b
         l = b - a
+        fa = f(a)
         fb = f(b)
+
+        if fa*fb > 0:
+            raise ValueError("Function must have opposite signs at interval boundaries.")
+
         while True:
-            m = self.ctx.ldexp(a + b, -1)
+            m = ctx.ldexp(a + b, -1)
             fm = f(m)
             sign = fm * fb
             if sign < 0:
@@ -326,30 +330,9 @@ class Bisection:
                 b = m
                 fb = fm
             else:
-                yield m, self.ctx.zero
+                yield m, ctx.zero
             l /= 2
             yield (a + b)/2, abs(l)
-
-def _getm(method):
-    """
-    Return a function to calculate m for Illinois-like methods.
-    """
-    if method == 'illinois':
-        def getm(fz, fb):
-            return 0.5
-    elif method == 'pegasus':
-        def getm(fz, fb):
-            return fb/(fb + fz)
-    elif method == 'anderson':
-        def getm(fz, fb):
-            m = 1 - fz/fb
-            if m > 0:
-                return m
-            else:
-                return 0.5
-    else:
-        raise ValueError("method '%s' not recognized" % method)
-    return getm
 
 class Illinois:
     """
@@ -382,19 +365,41 @@ class Illinois:
     """
     maxsteps = 30
 
+    @staticmethod
+    def _getm(method):
+        """
+        Return a function to calculate m for Illinois-like methods.
+        """
+        if method == 'illinois':
+            def getm(fz, fb):
+                return 0.5
+        elif method == 'pegasus':
+            def getm(fz, fb):
+                return fb/(fb + fz)
+        elif method == 'anderson':
+            def getm(fz, fb):
+                m = 1 - fz/fb
+                if m > 0:
+                    return m
+                else:
+                    return 0.5
+        else:
+            raise ValueError(f"method '{method}' not recognized")
+        return getm
+
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if len(x0) != 2:
-            raise ValueError('expected interval of 2 points, got %i' % len(x0))
+            raise ValueError(f'expected interval of 2 points, got {len(x0)}')
         self.a = x0[0]
         self.b = x0[1]
         self.f = f
         self.tol = kwargs['tol']
         self.verbose = kwargs['verbose']
         self.method = kwargs.get('method', 'illinois')
-        self.getm = _getm(self.method)
+        self.getm = self._getm(self.method)
         if self.verbose:
-            print('using %s method' % self.method)
+            print(f'using {self.method} method')
 
     def __iter__(self):
         method = self.method
@@ -412,7 +417,6 @@ class Illinois:
             z = a - fa/s
             fz = f(z)
             if abs(fz) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with z =', z)
                 yield z, l
@@ -446,7 +450,7 @@ def Anderson(*args, **kwargs):
     1d-solver generating pairs of approximative root and error.
 
     Uses Anderson-Bjoerk method to find a root of f in [a, b].
-    Wrapper for illinois to use method='pegasus'.
+    Wrapper for illinois to use method='anderson'.
     """
     kwargs['method'] = 'anderson'
     return Illinois(*args, **kwargs)
@@ -478,7 +482,7 @@ class Ridder:
         self.ctx = ctx
         self.f = f
         if len(x0) != 2:
-            raise ValueError('expected interval of 2 points, got %i' % len(x0))
+            raise ValueError(f'expected interval of 2 points, got {len(x0)}')
         self.x1 = x0[0]
         self.x2 = x0[1]
         self.verbose = kwargs['verbose']
@@ -497,17 +501,19 @@ class Ridder:
             x4 = x3 + (x3 - x1) * ctx.sign(fx1 - fx2) * fx3 / ctx.sqrt(fx3**2 - fx1*fx2)
             fx4 = f(x4)
             if abs(fx4) < self.tol:
-                # TODO: better condition (when f is very flat)
                 if self.verbose:
                     print('canceled with f(x4) =', fx4)
                 yield x4, abs(x1 - x2)
                 break
-            if fx4 * fx2 < 0: # root in [x4, x2]
-                x1 = x4
-                fx1 = fx4
-            else: # root in [x1, x4]
+            if fx3 * fx4 < 0:  # root in [x4, x3]
+                x1, x2 = x4, x3
+                fx1, fx2 = fx4, fx3
+            elif fx4 * fx1 < 0:  # in [x1, x4]
                 x2 = x4
                 fx2 = fx4
+            else:  # in [x4, x2]
+                x1 = x4
+                fx1 = fx4
             error = abs(x1 - x2)
             yield (x1 + x2)/2, error
 
@@ -523,7 +529,7 @@ class ANewton:
     def __init__(self, ctx, f, x0, **kwargs):
         self.ctx = ctx
         if not len(x0) == 1:
-            raise ValueError('expected 1 starting point, got %i' % len(x0))
+            raise ValueError(f'expected 1 starting point, got {len(x0)}')
         self.x0 = x0[0]
         self.f = f
         if 'df' not in kwargs:
@@ -567,7 +573,102 @@ class ANewton:
                     print('accelerating convergence')
             yield x0, error
 
-# TODO: add Brent
+class Brent:
+    """
+    1d-solver generating pairs of approximative root and error.
+
+    Uses Brent's method to find a root of f in [a, b]. It combines
+    Bisection, the Secant method, and Inverse Quadratic Interpolation (IQI)
+    for robust and superlinear convergence.
+
+    Pro:
+    * Guaranteed to converge if a root is bracketed (like Bisection).
+    * Can converge much faster than Bisection on smooth functions.
+
+    Contra:
+    * Needs an initial sign-changing bracket.
+
+    http://en.wikipedia.org/wiki/Brent%27s_method
+    """
+    maxsteps = 100
+
+    def __init__(self, ctx, f, x0, **kwargs):
+        self.ctx = ctx
+        if len(x0) != 2:
+            raise ValueError(f'expected interval of 2 points, got {len(x0)}')
+
+        self.f = f
+        self.a, self.b = x0
+        self.tol = kwargs['tol']
+
+    def __iter__(self):
+        ctx = self.ctx
+        f = self.f
+
+        a = self.a
+        b = self.b
+        fa = f(a)
+        fb = f(b)
+
+        if fa*fb > 0:
+            raise ValueError("Function must have opposite signs at interval boundaries.")
+
+        if abs(fa) < abs(fb):
+            a, b = b, a
+            fa, fb = fb, fa
+
+        c = a
+        fc = fa
+        d = c # will be assigned properly on the first interation
+        mflag = True
+
+        while True:
+
+            yield b, abs(b - a)
+
+            if fa != fc and fb != fc:
+                # Inverse Quadratic Interpolation formula
+                s = (a * fb * fc) / ((fa - fb) * (fa - fc)) + \
+                    (b * fa * fc) / ((fb - fa) * (fb - fc)) + \
+                    (c * fa * fb) / ((fc - fa) * (fc - fb))
+            else:
+                # standard Secant
+                s = b - fb * (b - a) / (fb - fa)
+
+            # Define conditions matching Brent's bounds
+            bound_lower = (3 * a + b) / 4
+            is_between = (bound_lower <= s <= b) or (b <= s <= bound_lower)
+
+            delta = ctx.eps * max(ctx.one, ctx.fabs(b))
+
+            cond1 = not is_between
+            cond2 = mflag and (abs(s - b) >= abs(b - c) / 2)
+            cond3 = (not mflag) and (abs(s - b) >= abs(c - d) / 2)
+            cond4 = mflag and (abs(b - c) < delta)
+            cond5 = (not mflag) and (abs(c - d) < delta)
+
+            if cond1 or cond2 or cond3 or cond4 or cond5:
+                s = ctx.ldexp(a + b, -1)
+                mflag = True
+            else:
+                mflag = False
+
+            fs = f(s)
+
+            d = c
+            c = b
+            fc = fb
+
+            if fa*fs < 0:
+                b = s
+                fb = fs
+            else:
+                a = s
+                fa = fs
+
+            if abs(fa) < abs(fb):
+                a, b = b, a
+                fa, fb = fb, fa
 
 ############################
 # MULTIDIMENSIONAL SOLVERS #
@@ -686,9 +787,11 @@ class MDNewton:
 str2solver = {'newton':Newton, 'secant':Secant, 'mnewton':MNewton,
               'halley':Halley, 'muller':Muller, 'bisect':Bisection,
               'illinois':Illinois, 'pegasus':Pegasus, 'anderson':Anderson,
-              'ridder':Ridder, 'anewton':ANewton, 'mdnewton':MDNewton}
+              'ridder':Ridder, 'anewton':ANewton, 'mdnewton':MDNewton, 'brent':Brent}
 
-def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, **kwargs):
+def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True,
+             *, d1f=None, df=None, d2f=None, J=None,
+             multidimensional=False, norm=None, maxsteps=None):
     r"""
     Find an approximate solution to `f(x) = 0`, using *x0* as starting point or
     interval for *x*.
@@ -751,7 +854,8 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
 
         >>> from mpmath import (diff, gamma, findroot, sin, zeta, exp, log,
         ...                     lambertw, mp, j)
-        >>> mp.dps = 30; mp.pretty = True
+        >>> mp.dps = 30
+        >>> mp.pretty = True
         >>> findroot(sin, 3)
         3.14159265358979323846264338328
 
@@ -788,11 +892,13 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
         ...     return findroot(lambda w: w*exp(w) - x, log(1+x))
         ...
         >>> mp.dps = 15
-        >>> lambert(1); lambertw(1)
+        >>> lambert(1)
         0.567143290409784
+        >>> lambertw(1)
         0.567143290409784
-        >>> lambert(1000); lambert(1000)
+        >>> lambert(1000)
         5.2496028524016
+        >>> lambertw(1000)
         5.2496028524016
 
     Multidimensional functions are also supported::
@@ -824,7 +930,7 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
     converge slowly. Consider this example::
 
         >>> f = lambda x: (x - 1)**99
-        >>> findroot(f, 0.9, verify=False)
+        >>> findroot(f, 0.9)
         0.918073542444929
 
     Even for a very close starting point the secant method converges very
@@ -901,19 +1007,26 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
     """
     prec = ctx.prec
     trap_complex = getattr(ctx, 'trap_complex', None)
+    kwargs = {}
     try:
         ctx.prec += 20
 
         # initialize arguments
         if tol is None:
             tol = ctx.eps * 2**10
-
-        kwargs['verbose'] = kwargs.get('verbose', verbose)
-
-        if 'd1f' in kwargs:
-            kwargs['df'] = kwargs['d1f']
-
         kwargs['tol'] = tol
+
+        kwargs['verbose'] = verbose
+
+        if df is not None:
+            kwargs['df'] = df
+        if d1f is not None:
+            kwargs['df'] = d1f
+        if d2f is not None:
+            kwargs['d2f'] = d2f
+        if J is not None:
+            kwargs['J'] = J
+
         if isinstance(x0, (list, tuple)):
             x0 = [ctx.convert(x) for x in x0]
         else:
@@ -935,34 +1048,35 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
         # detect multidimensional functions
         try:
             fx = f(*x0)
-            multidimensional = isinstance(fx, (list, tuple, ctx.matrix))
+            md = isinstance(fx, (list, tuple, ctx.matrix))
         except TypeError:
             fx = f(x0[0])
-            multidimensional = False
-        if 'multidimensional' in kwargs:
-            multidimensional = kwargs['multidimensional']
+            md = False
         if multidimensional:
+            md = multidimensional
+        if md:
             # only one multidimensional solver available at the moment
             solver = MDNewton
-            if 'norm' not in kwargs:
+            if norm is None:
                 norm = lambda x: ctx.norm(x, 'inf')
-                kwargs['norm'] = norm
-            else:
-                norm = kwargs['norm']
+            kwargs['norm'] = norm
             ctx.trap_complex = True  # MDNewton assume real input
         else:
             norm = abs
 
         # happily return starting point if it's a root
         if norm(fx) == 0:
-            if multidimensional:
-                return ctx.matrix(x0)
+            ctx.prec = prec
+            if md:
+                return +ctx.matrix(x0)
             else:
-                return x0[0]
+                return +x0[0]
 
         # use solver
         iterations = solver(ctx, f, x0, **kwargs)
-        maxsteps = kwargs.get('maxsteps', iterations.maxsteps)
+        if maxsteps is None:
+            maxsteps = iterations.maxsteps
+        kwargs['maxsteps'] = maxsteps
         i = 0
         for x, error in iterations:
             if verbose:
@@ -981,14 +1095,14 @@ def findroot(ctx, f, x0, solver='secant', tol=None, verbose=False, verify=True, 
             xl = x
         if verify and norm(f(*xl))**2 > tol: # TODO: better condition?
             raise ValueError('Could not find root within given tolerance. '
-                             '(%s > %s)\n'
-                             'Try another starting point or tweak arguments.'
-                             % (norm(f(*xl))**2, tol))
-        return x
+                             f'({norm(f(*xl))**2} > {tol})\n'
+                             'Try another starting point or tweak arguments.')
     finally:
         ctx.prec = prec
         if trap_complex is not None:
             ctx.trap_complex = trap_complex
+
+    return +x
 
 
 def multiplicity(ctx, f, root, tol=None, maxsteps=10, **kwargs):

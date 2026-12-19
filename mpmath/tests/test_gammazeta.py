@@ -2,12 +2,14 @@ import pytest
 
 from mpmath import (altzeta, apery, barnesg, bell, bernfrac, bernoulli,
                     bernpoly, beta, binomial, catalan, digamma, e, euler,
-                    eulerpoly, fac, fac2, factorial, fadd, ff, findroot, fp,
-                    fraction, gamma, gammaprod, harmonic, hyperfac, inf, isnan,
-                    j, log, loggamma, mp, mpc, mpf, mpmathify, nan, pi,
-                    polyexp, polylog, primezeta, psi, rf, rgamma, sech,
-                    secondzeta, siegelz, sinc, sqrt, stieltjes, superfac, zeta)
-from mpmath.libmp import from_float, mpf_zeta_int, round_up
+                    eulerpoly, extraprec, fac, fac2, factorial, fadd, ff,
+                    findroot, fp, fraction, gamma, gammaprod, harmonic,
+                    hyperfac, inf, isnan, j, log, loggamma, mp, mpc, mpf,
+                    mpmathify, nan, pi, polyexp, polylog, primezeta, psi, rf,
+                    rgamma, sech, secondzeta, siegeltheta, siegelz, sinc, sqrt,
+                    stieltjes, superfac, zeta)
+from mpmath.libmp import from_float, round_up
+from mpmath.libmp.gammazeta import mpf_zeta_int
 
 
 def test_zeta_int_bug():
@@ -41,6 +43,7 @@ def test_bernoulli(plus):
     assert bernoulli(5, plus) == 0
     assert bernoulli(6, plus).ae(1./42)
     assert str(bernoulli(10, plus)) == '0.0757575757575758'
+    assert repr(bernoulli(10, plus)) == "mpf('0.07575757575757576')"
     assert str(bernoulli(234, plus)) == '7.62772793964344e+267'
     assert str(bernoulli(10**5, plus)) == '-5.82229431461335e+376755'
     assert str(bernoulli(10**8+2, plus)) == '1.19570355039953e+676752584'
@@ -289,6 +292,11 @@ def test_zeta():
     assert zeta(0,0.5,1).ae(-0.34657359027997265)
     # see issue #390
     assert zeta(-1.5,0.5j).ae(-0.13671400162512768475 + 0.11411333638426559139j)
+    # see issue #1158
+    assert (zeta(0.25 + 10000j, method='riemann-siegel')
+            == +zeta(0.25 + 10000j, method='riemann-siegel'))
+    mp.prec = 897
+    assert zeta(228) == +zeta(228)
 
 def test_altzeta():
     assert altzeta(-2) == 0
@@ -341,6 +349,27 @@ def test_zeta_negative():
     mp.dps = 50
     assert str(zeta(a)) == '2.5588049270871154960875033337384432038436330847333e+1233536161668617575553892558646631323374078'
 
+def test_issue_1240():
+    for s, a in [(13, -0.4999999879220124), (3, -2.4994443912584825),
+                 (33, -123.5), (7+0.5j, -0.5555802597+0.0039321131j),
+                 (1.5+20j, -25.20614321787104+0.6290927678828852j),
+                 (8+200j, 0.37010135203209-0.07008875879944851j),
+                 (2+5000j, 100.80062772862999+0.1963905277660333j)]:
+        ref = extraprec(600)(zeta)(s, a)
+        assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
+    for s, a, d in [(1.5+20j, -25.20614321787104+0.6290927678828852j, 1),
+                    (5j, -2.5+0.5j, 0), (-2+3j, 0.3+0.5j, 1)]:
+        ref = extraprec(600)(zeta)(s, a, d)
+        assert zeta(s, a, d).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
+
+def test_issue_518():
+    # psi(m, z) has poles at z = 0, -1, -2, ... for every order m
+    for m, z in [(0, 0), (1, 0), (1, -74), (2, -3+0j)]:
+        pytest.raises(ValueError, lambda: psi(m, z))
+    # values close to the poles: fp.psi agrees with mp.psi
+    for z in [-28.3, -28.4, -74.1]:
+        assert mp.psi(1, z).ae(fp.psi(1, z))
+
 def test_polygamma():
     psi0 = lambda z: psi(0,z)
     psi1 = lambda z: psi(1,z)
@@ -371,6 +400,14 @@ def test_polygamma():
     assert psi0(-100.5).ae(4.615124601338064)
     assert psi0(3+0j).ae(psi0(3))
     assert psi0(-100+3j).ae(4.6106071768714086321+3.1117510556817394626j)
+    # issue 976: large negative Re(z), computed with the reflection formula
+    assert psi(1,-1000.25).ae(19.738209551699784882)
+    assert psi(2,-1000.25).ae(124.02510572269784414)
+    assert psi(2,-1000.5).ae(-9.9800274700264395948e-7)
+    assert psi(5,-300.75).ae(492231.26711055586209)
+    assert psi(3,-1000.25+0.5j).ae(-22.938286166428595312 - 63.984171161410486093j)
+    assert psi(10,-500.5-3j).ae(-3.6351382385142817721e-22 - 3.9238964020038683697j)
+    pytest.raises(ValueError, lambda: psi(1,-1000))
     assert isnan(psi(2,mpc(0,inf)))
     assert isnan(psi(2,mpc(0,nan)))
     assert isnan(psi(2,mpc(0,-inf)))
@@ -386,6 +423,23 @@ def test_polygamma():
     # issue #647
     mp.prec = 42
     assert digamma(-0.5+0.5j).ae(mpc('0.131892637354523', '2.44065951997751'))
+    mp.prec = 53
+    assert digamma(1e300+1j).ae(690.77552789821368)
+    for z, im in [(mpc(0, inf), pi/2), (mpc(5, -inf), -pi/2), (mpc(inf, 1), 0),
+                  (mpc(inf, inf), pi/4), (mpc(-inf, inf), 3*pi/4)]:
+        v = digamma(z)
+        assert v.real == inf and v.imag.ae(im)
+    for z in [mpc(-inf, 1), mpc(inf, nan), mpc(nan, -inf), mpc(-inf, nan)]:
+        v = digamma(z)
+        assert v.real == inf and isnan(v.imag)
+    for z in [mpc(nan, 1), mpc(1, nan), mpc(nan, nan)]:
+        v = digamma(z)
+        assert isnan(v.real) and isnan(v.imag)
+    # issue #1158
+    ref = extraprec(1000)(digamma)(1)
+    for rounding in ['n', 'f', 'c']:
+        mp.rounding = rounding
+        assert psi(0, 1) == digamma(1) == +ref
 
 def test_polygamma_high_prec():
     mp.dps = 100
@@ -665,7 +719,11 @@ def test_siegelz():
     assert siegelz(100000, derivative=2).ae(-54.1172711010126452832)
     assert siegelz(100000, derivative=3).ae(-278.930831343966552538)
     assert siegelz(100000+j,derivative=1).ae(678.214511857070283307-379.742160779916375413j)
-
+    assert siegelz(100000-j).ae(95.378181207505371 - 147.77498418946901j)
+    assert siegelz(1, derivative=1).ae(0.4213658367796486)
+    assert siegelz(1, derivative=2).ae(-0.72951420513356173)
+    assert siegelz(1, derivative=3).ae(1.2469574692263271)
+    assert siegelz(1, derivative=4).ae(-1.823786556366623)
 
 
 def test_zeta_near_1():
@@ -701,3 +759,51 @@ def test_issue_471():
 def test_issue_472():
     assert bernpoly(4, mpc(inf, 1e-50)) == mpc(inf, 0)
     assert mpc(inf, 2)**4 == mpc(inf, 0)
+
+def test_issue_1198():
+    # The Euler-Maclaurin tail in _hurwitz_em stopped on an
+    # absolute 2**-prec tolerance, so values far below 2**-prec were only
+    # accurate to a few digits (2.8e-9 relative error for this case at 30 dps).
+    s = 43.01303985093054
+    q = 305.4243263250737
+    mp.dps = 30
+    # Wolfram Engine N[Zeta[1513386798786899/35184372088832,
+    #                       167908799100035/549755813888], 25]
+    ref = mpf('1.018131113260128483346694e-106')
+    assert mp.almosteq(zeta(s, q), ref, rel_eps=1e-24, abs_eps=0)
+    mp.dps = 15
+    assert mp.almosteq(zeta(s, q), ref, rel_eps=1e-13, abs_eps=0)
+    # Complex and negative s take the same Euler-Maclaurin path: check they
+    # keep full relative accuracy.
+    mp.dps = 30
+    # Wolfram Engine N[Zeta[1/2 + 30 I, 5854679515581645/4503599627370496], 40]
+    ref = mpc('1.25563647500652739911551958402695',
+              '0.23748045341662975773438873133351')
+    assert mp.almosteq(zeta(0.5+30j, 1.3), ref, rel_eps=1e-28, abs_eps=0)
+    # Wolfram Engine N[Zeta[-105/10, 7656119366529843/4503599627370496], 40]
+    ref = mpf('-0.0164851819507137542274084311077626')
+    assert mp.almosteq(zeta(-10.5, 1.7), ref, rel_eps=1e-28, abs_eps=0)
+
+def test_issue_1230():
+    # References computed as sum((a + k)**-s for k in range(m)) + zeta(s, a + m) with
+    # m > -a with 25 digits of extra precision.
+    assert mp.almosteq(zeta(2, -30.25), 19.706691341963048, rel_eps=1e-14)
+    assert mp.almosteq(zeta(2, -30.5), 9.8373491328206849, rel_eps=1e-14)
+    assert mp.almosteq(zeta(3, -30.25), -62.012024714545027, rel_eps=1e-14)
+    assert mp.almosteq(zeta(2.5, -30.25),
+                       2.4915423855119352-32.84354292180844j, rel_eps=1e-14)
+    assert mp.almosteq(zeta(2, -120.75), 19.73096142624632, rel_eps=1e-14)
+    assert mp.almosteq(zeta(2, -100.25 + 0.5j),
+                       0.13697297537497584+1.6964398575876817j, rel_eps=1e-14)
+    # Derivatives take the same code path.
+    assert mp.almosteq(zeta(2, -30.25, 1),
+                       20.818423444880163-53.924846319038165j, rel_eps=1e-13)
+
+def test_issue_551():
+    ref = +extraprec(1000)(zeta)(50+5j).imag
+    assert abs(zeta(50+5j).imag - ref) <= mp.ulp(ref)
+    ref = +extraprec(1000)(altzeta)(50+5j).imag
+    assert abs(altzeta(50+5j).imag - ref) <= mp.ulp(ref)
+
+def test_siegeltheta():
+    assert siegeltheta(1, 1).ae(-1.0125730965517336)
