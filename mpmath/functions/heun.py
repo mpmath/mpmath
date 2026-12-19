@@ -257,8 +257,7 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
 
     A value outside that disk, at a complex argument::
 
-        >>> heung(2, 1/mpf(3), 0.5, 0.75, 2/mpf(3), 4/mpf(5),
-        ...       mpc(1.25, 0.25))
+        >>> heung(2, 1/mpf(3), 0.5, 0.75, 2/mpf(3), 4/mpf(5), 1.25+0.25j)
         (1.382209817660756516579802 + 0.5411476473179165717001981j)
 
     With `a = 4`, `q = 9/4`, `\alpha = \beta = 3/2`, `\gamma = 1/2`,
@@ -266,7 +265,7 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     `2 / ((1-z) \sqrt{4-z})`::
 
         >>> z = mpf(1)/5
-        >>> heung(4, 9/mpf(4), 1.5, 1.5, 0.5, 2, z)
+        >>> heung(4, 2.25, 1.5, 1.5, 0.5, 2, z)
         1.282472940106442619320844
         >>> 2/((1-z)*sqrt(4-z))
         1.282472940106442619320844
@@ -276,7 +275,7 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     function, `H_\ell = {}_2F_1(\alpha, \beta; \gamma; z)` (DLMF 31.7.1)::
 
         >>> mp.dps = 15
-        >>> a = mpf(3); A = mpf(1)/3; B = mpf(5)/7; G = mpf(3)/4
+        >>> a = 3; A = 1/3; B = 5/7; G = 0.75
         >>> heung(a, a*A*B, A, B, G, A+B+1-G, 0.3)
         1.11963268820494
         >>> hyp2f1(A, B, G, 0.3)
@@ -286,11 +285,11 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     (1-\gamma)(\epsilon + a\delta); \alpha+1-\gamma, \beta+1-\gamma, 2-\gamma,
     \delta; z)` (DLMF 31.3.5), is also available through ``heung``::
 
-        >>> a, q = 2, mpf(1)/3
-        >>> alpha, beta, gamma, delta = 0.5, 0.75, mpf(2)/3, 4/mpf(5)
+        >>> a, q = 2, 1/3
+        >>> alpha, beta, gamma, delta = 0.5, 0.75, 2/3, 0.8
         >>> epsilon = 1 + alpha + beta - gamma - delta
         >>> s = 1 - gamma
-        >>> z = mpf(1)/4 + 1j/4
+        >>> z = 0.25+0.25j
         >>> z**s * heung(a, q + s*(epsilon + a*delta), alpha + s, beta + s,
         ...              2 - gamma, delta, z)
         (0.724567559984042 + 0.297155917497087j)

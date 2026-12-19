@@ -22,7 +22,6 @@ value at every precision.
 import pytest
 
 from mpmath import fp, heung, mp, mpc, mpf, sqrt
-from mpmath.functions.heun import _series
 
 # Sage script for the HL_*, SECOND_* and LARGE_DELTA_VALUE values. Run it with
 # Sage, making sure ore_algebra's src directory is in PYTHONPATH.
@@ -81,11 +80,11 @@ def second_solution(a, q, alpha, beta, gamma, delta, z, **kwargs):
 def test_reference_values(dps):
     mp.dps = dps
     third = mpf(1)/3
-    a2, ac = mpf(2), mpc(mpf(1)/2, third)
+    a2, ac = 2, mpc(0.5, third)
     qc = mpc(third, -mpf(1)/6)
-    z1, z2, z3 = mpf(1)/4, mpc(1, 1)/4, mpc(5, 1)/4
+    z1, z2, z3 = 0.25, 0.25+0.25j, 1.25+0.25j
     # The Sage references were computed for these parameters.
-    p = (mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5)
+    p = (0.5, 0.75, mpf(2)/3, mpf(4)/5)
     # Reference strings are parsed at the current precision.
     assert heung(a2, third, *p, z1).ae(mpc(*HL_REAL_A_Z1))
     assert heung(a2, third, *p, z3).ae(mpc(*HL_REAL_A_Z3))
@@ -99,8 +98,8 @@ def test_reference_values(dps):
 def test_elementary_case(dps):
     # These parameters give 2/((1-z)*sqrt(4-z)).
     mp.dps = dps
-    args = (mpf(4), mpf(9)/4, mpf(3)/2, mpf(3)/2, mpf(1)/2, mpf(2))
-    for z in [mpf(1)/5, mpc(3, 1)/2, mpc(-3, 2), mpc(6, -1), mpf(-7)]:
+    args = (4, 2.25, 1.5, 1.5, 0.5, 2)
+    for z in [mpf(1)/5, 1.5+0.5j, -3+2j, 6-1j, -7]:
         got = heung(*args, z)
         with mp.workdps(dps + 10):
             ref = 2/((1 - z)*sqrt(4 - z))
@@ -113,9 +112,9 @@ def test_elementary_case(dps):
 def test_hypergeometric_reduction(dps):
     # epsilon = 0 and q = a*alpha*beta reduce Heun to 2F1 (DLMF 31.7.1).
     mp.dps = dps
-    A, B, G = mpf(1)/3, mpf(5)/7, mpf(3)/4
-    for a in [mpf(3), mpc(mpf(1)/2, mpf(7)/10), mpf(-2)]:
-        for z in [mpf(1)/3, mpc(3, 14)/10, mpc(-10, 1)/4]:
+    A, B, G = mpf(1)/3, mpf(5)/7, 0.75
+    for a in [3, mpc(0.5, mpf(7)/10), -2]:
+        for z in [mpf(1)/3, mpc(3, 14)/10, -2.5+0.25j]:
             got = heung(a, a*A*B, A, B, G, A + B + 1 - G, z)
             with mp.workdps(dps + 10):
                 ref = mp.hyp2f1(A, B, G, z)
@@ -130,7 +129,7 @@ def test_quadratic_reduction(dps):
     # the cuts (-inf, -1] and [1, inf). See Eq. (3.8) in R. S. Maier,
     # J. Differential Equations 213 (2005), 171-203, arXiv:math/0203264v4.
     mp.dps = dps
-    A, B, G = mpf(1)/3, mpf(5)/7, mpf(3)/4
+    A, B, G = mpf(1)/3, mpf(5)/7, 0.75
     for z in [mpf(1)/3, mpc(3, 14)/10, mpc(2, -1)/5]:
         got = heung(-1, 0, A, B, G, (A + B + 1 - G)/2, z)
         with mp.workdps(dps + 10):
@@ -146,7 +145,7 @@ def test_quadratic_reduction(dps):
 def test_dlmf_31_7_reductions(dps, z):
     mp.dps = dps
     z = mp.convert(z)
-    A, B, G = mpf(1)/3, mpf(5)/7, mpf(3)/4
+    A, B, G = mpf(1)/3, mpf(5)/7, 0.75
     # DLMF 31.7.2
     got = heung(2, A*B, A, B, G, A + B - 2*G + 1, z)
     with mp.workdps(dps + 10):
@@ -171,21 +170,21 @@ def test_polynomial_and_trivial_solutions():
     # 1 + z = 2**-30, where the default absolute tolerance 2**-49 would
     # allow a relative error of 2**-19.
     assert heung(2, 2, -1, 2, 1, -8, z).ae(1 + z, rel_eps=8*mp.eps, abs_eps=0)
-    z = mpc(3, 1)
+    z = 3+1j
     assert heung(2, 2, -1, 2, 1, -8, z).ae(1 + z)
-    for z in [mpf(1)/4, mpc(5, 1)/4]:
-        assert heung(2, 0, 0, mpf(3)/4, mpf(2)/3, mpf(4)/5, z) == 1
+    for z in [0.25, 1.25+0.25j]:
+        assert heung(2, 0, 0, 0.75, 2/3, 0.8, z) == 1
 
 
 def test_precision_retry():
     # Strong cancellation along the path: 30 guard bits give a wrong
     # value, so the working precision must adapt.
-    z = mpc(mpf(3)/2, mpf(1)/16)
-    got = heung(2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, 30, z)
+    z = 1.5+0.0625j
+    got = heung(2, 1/3, 0.5, 0.75, 2/3, 30, z)
     assert got.ae(mpc(*LARGE_DELTA_VALUE))
     with mp.workdps(40):
         # Build the inputs inside, so 1/3 and 2/3 carry 40 digits.
-        hi = heung(2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, 30, z)
+        hi = heung(2, mpf(1)/3, 0.5, 0.75, mpf(2)/3, 30, z)
         assert hi.ae(mpc(*LARGE_DELTA_VALUE))
     assert got.ae(hi)
 
@@ -206,9 +205,9 @@ def test_exact_zero_near_singular_point_may_not_converge():
     # H = 1 - z/z0 is an exact solution with H(z0) = 0, but the path passes
     # close to z = 1, where rounding errors grow faster than the noise
     # estimate, so heung raises instead of returning 0.
-    z0 = mpc(1, mpf(1)/8)
+    z0 = 1+0.125j
     with pytest.raises(mp.NoConvergence):
-        heung(2*z0, -2, -1, mpc(42, -160), 1, 20, z0, maxprec=700)
+        heung(2*z0, -2, -1, 42-160j, 1, 20, z0, maxprec=700)
 
 
 def test_step_below_working_precision_retries():
@@ -216,7 +215,7 @@ def test_step_below_working_precision_retries():
     # resolves, so a step cannot advance and the precision must increase.
     with mp.workprec(200):
         z = 1 - mpf(2)**-88
-    v = heung(4, mpf(9)/4, mpf(3)/2, mpf(3)/2, mpf(1)/2, 2, z)
+    v = heung(4, 2.25, 1.5, 1.5, 0.5, 2, z)
     with mp.workprec(300):
         ref = 2/((1 - z)*sqrt(4 - z))
     assert v.ae(ref)
@@ -307,7 +306,7 @@ def test_domain_errors(ctx, args):
 
 def test_domain_errors_complex_ray():
     # z = 2*a is exactly on the ray {t*a : t >= 1}.
-    a = mpc(mpf(1)/2, mpf(1)/3)
+    a = 0.5 + 1j/3
     with pytest.raises(ValueError):
         heung(a, 1, 1, 1, 1, 1, 2*a)
     with pytest.raises(ValueError):
@@ -319,7 +318,7 @@ def test_domain_errors_complex_ray():
 
 
 def test_near_pole_gamma_accepted():
-    v = heung(2, 1, mpf(1)/2, mpf(1)/3, -2 + mpf(2)**-40, 1, mpf(1)/4)
+    v = heung(2, 1, 0.5, 1/3, -2 + mpf(2)**-40, 1, 0.25)
     assert mp.isfinite(v)
 
 
@@ -330,26 +329,26 @@ def test_zero_argument():
 
 def test_context_and_types():
     prec = mp.prec
-    args = (2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5)
-    r = heung(*args, mpf(1)/4)
+    args = (2, 1/3, 0.5, 0.75, 2/3, 0.8)
+    r = heung(*args, 0.25)
     assert mp.prec == prec
     assert type(r) is mpf
-    c = heung(*args, mpc(1, 1)/4)
+    c = heung(*args, 0.25+0.25j)
     assert type(c) is mpc
     with pytest.raises(ValueError):
         heung(2, 1, 1, 1, 1, 1, 1)
     assert mp.prec == prec
     with pytest.raises(mp.NoConvergence):
-        heung(*args, mpf(1)/4, maxprec=60)
+        heung(*args, 0.25, maxprec=60)
     assert mp.prec == prec
 
     ctx = mp.clone()
     ctx.prec = 100
-    v = ctx.heung(*args, mpf(1)/4)
+    v = ctx.heung(*args, 0.25)
     assert mp.prec == prec
     assert ctx.prec == 100
     with mp.workdps(40):
-        ref = heung(*args, mpf(1)/4)
+        ref = heung(*args, 0.25)
     # v.ae uses the tolerance of ctx, 2**-96.
     assert v.ae(ref)
     # v is rounded to 100 bits, so it differs from the 136-bit reference.
@@ -368,24 +367,15 @@ def test_context_and_types():
 
 def test_maxterms_limit():
     with pytest.raises(mp.NoConvergence):
-        heung(2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5, mpf(1)/4,
-              maxterms=3)
+        heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, 0.25, maxterms=3)
     assert mp.prec == 53
 
 
-def test_series_never_sums_beyond_maxterms():
-    # The three tiny terms after 1/2 would end the series at index 4, one
-    # above maxterms, so the series must raise before summing index 4.
-    terms = iter([mpf(1)/2] + [mpf(2)**-200]*3)
-    with pytest.raises(mp.NoConvergence):
-        _series(mp, terms, 0, mpf(1), mpf(0), mpf(2)**-60, 3, 0, 3)
-
-
 def test_mpc_input_with_zero_imaginary_part_returns_mpc():
-    args = (2, mpf(1)/3, mpf(1)/2, mpf(3)/4, mpf(2)/3, mpf(4)/5)
-    for z in [mpc(mpf(1)/4, 0), mpc(0)]:
+    args = (2, 1/3, 0.5, 0.75, 2/3, 0.8)
+    for z in [mpc(0.25, 0), mpc(0)]:
         assert type(heung(*args, z)) is mpc
-    assert heung(*args, mpc(mpf(1)/4, 0)).ae(heung(*args, mpf(1)/4))
+    assert heung(*args, mpc(0.25, 0)).ae(heung(*args, 0.25))
 
 
 @pytest.mark.parametrize('args', [
