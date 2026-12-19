@@ -124,7 +124,11 @@ def test_hypergeometric_reduction(dps):
 
 @pytest.mark.parametrize('dps', [15, 50])
 def test_quadratic_reduction(dps):
-    # a = -1, q = 0, delta = epsilon: even in z, so a 2F1 in z**2.
+    # Hl(a, q; alpha, beta, gamma, delta; z)
+    #     = 2F1(alpha/2, beta/2; (gamma + 1)/2; z**2)
+    # for a = -1, q = 0, delta = (alpha + beta - gamma + 1)/2 and z outside
+    # the cuts (-inf, -1] and [1, inf). See Eq. (3.8) in R. S. Maier,
+    # J. Differential Equations 213 (2005), 171-203, arXiv:math/0203264v4.
     mp.dps = dps
     A, B, G = mpf(1)/3, mpf(5)/7, mpf(3)/4
     for z in [mpf(1)/3, mpc(3, 14)/10, mpc(2, -1)/5]:
@@ -132,6 +136,33 @@ def test_quadratic_reduction(dps):
         with mp.workdps(dps + 10):
             ref = mp.hyp2f1(A/2, B/2, (G + 1)/2, z**2)
         assert got.ae(ref)
+
+
+# DLMF 31.7.2 to 31.7.4 hold with the principal branch of 2F1 only while its
+# argument, a polynomial in z, does not cross the cut [1, inf) along the
+# segment from 0 to z. Every z tested below satisfies this.
+@pytest.mark.parametrize('z', [0.25, -2, 0.5-0.25j, -1.5+0.5j])
+@pytest.mark.parametrize('dps', [15, 50])
+def test_dlmf_31_7_reductions(dps, z):
+    mp.dps = dps
+    z = mp.convert(z)
+    A, B, G = mpf(1)/3, mpf(5)/7, mpf(3)/4
+    # DLMF 31.7.2
+    got = heung(2, A*B, A, B, G, A + B - 2*G + 1, z)
+    with mp.workdps(dps + 10):
+        ref = mp.hyp2f1(A/2, B/2, G, 1 - (1 - z)**2)
+    assert got.ae(ref)
+    # DLMF 31.7.3
+    got = heung(4, A*B, A, B, 0.5, 2*(A + B)/3, z)
+    with mp.workdps(dps + 10):
+        ref = mp.hyp2f1(A/3, B/3, 0.5, 1 - (1 - z)**2*(1 - z/4))
+    assert got.ae(ref)
+    # DLMF 31.7.4
+    C = (A + B + 1)/3
+    got = heung(mpc(0.5, sqrt(3)/2), A*B*mpc(0.5, sqrt(3)/6), A, B, C, C, z)
+    with mp.workdps(dps + 10):
+        ref = mp.hyp2f1(A/3, B/3, C, 1 - (1 - mpc(1.5, -sqrt(3)/2)*z)**3)
+    assert got.ae(ref)
 
 
 def test_polynomial_and_trivial_solutions():
@@ -386,9 +417,10 @@ def test_fp_cut_test_is_exact():
     assert abs(fp.heung(*args, z) - ref) <= 1e-12*abs(ref)
 
 
-def test_fp_step_not_resolved(monkeypatch):
-    # A real path never stalls, and a complex one depends on libm hypot
-    # through abs, so the unresolved step is simulated.
-    monkeypatch.setattr('mpmath.functions.heun._evaluate', lambda *args: None)
-    with pytest.raises(fp.NoConvergence):
-        fp.heung(2, 1/3, 1/2, 3/4, 2/3, 4/5, 1/4)
+def test_fp_step_not_resolved():
+    # Near the singular point z = 1, each Taylor step moves the center of the
+    # expansion by a third of its distance to 1. The real part of the center
+    # stops at 1 - 2**-53, the largest double below 1, because adding 2**-53/3
+    # to 1 - 2**-53 rounds back to 1 - 2**-53.
+    with pytest.raises(fp.NoConvergence, match='cannot be resolved'):
+        fp.heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, 1+1e-20j)
