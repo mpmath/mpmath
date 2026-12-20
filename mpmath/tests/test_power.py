@@ -156,28 +156,31 @@ def test_pow_epsilon_rounding():
 
 def test_pow_large_exponent():
     # the error of log(s) in exp(t*log(s)) was multiplied by t
-    cases = [(mpf(2), mpf(5e14+0.25)), (mpf(10), mpf(-1e12-0.3)),
-             (mpf(7e-24), mpf(-355706163140506.5)),
-             (mpc(2, 0.6), mpf(5e14+0.25)), (mpf(2), mpc(5e14+0.25, 0.7)),
-             (mpc(1.5, 0.2), 852044433980152), (mpc(1.5, 0.2), mpf(2**45+0.5))]
+    cases = [(mpf(2), 5e14+0.25), (mpf(10), -1e12-0.3),
+             (mpf(7e-24), -355706163140506.5),
+             (mpc(2+0.6j), 5e14+0.25), (mpf(2), 5e14+0.25+0.7j),
+             (mpc(1.5+0.2j), 852044433980152), (mpc(1.5+0.2j), 2**45+0.5),
+             # |z| far below 1: log(z) is large although z is small
+             (mpc('1e-100000', '1e-100000'), 1000.25),
+             (mpc('1e-100000', '2e-100000'), 1001)]
     for s, t in cases:
         y = s**t
         with workdps(50):
             z = s**t
         assert abs(y - z) <= abs(z)*mpf(2)**-50
     with workdps(50):
-        z = fac2(mpf(-1e15+0.25))
-    assert abs(fac2(mpf(-1e15+0.25)) - z) <= abs(z)*mpf(2)**-50
+        z = fac2(-1e15+0.25)
+    assert abs(fac2(-1e15+0.25) - z) <= abs(z)*mpf(2)**-50
 
-def test_pow_large_exponent_issue_1278():
-    # cases from issue #1278, checked against Arb (python-flint 0.9.0)
-    x, z = mpf(1.5), mpc(1.5, 0.5)
+def test_issue_1278():
+    # cases, checked against Arb (python-flint 0.9)
+    x, z = mpf(1.5), mpc(1.5+0.5j)
     cases = [
-        (x**mpf(100000000.25), mpf('8.9041186603563855944e+17609125')),
-        (x**mpf(100000000.5), mpf('9.8540271322826605927e+17609125')),
-        (z**mpc(0.25, 100000000.25),
+        (x**100000000.25, mpf('8.9041186603563855944e+17609125')),
+        (x**100000000.5, mpf('9.8540271322826605927e+17609125')),
+        (z**(0.25+100000000.25j),
          mpc('9.5995048009752070170e-13973450', '-2.7848302911618163607e-13973451')),
-        (z**mpf(100000000.25),
+        (z**100000000.25,
          mpc('2.0793688455316626009e+19897000', '2.2221349412748356619e+19897000')),
         (z**100000001,
          mpc('2.0982312718644536861e+19897000', '3.7431591307441873061e+19897000')),
