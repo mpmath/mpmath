@@ -1,31 +1,3 @@
-# Implementation overview
-# -----------------------
-#
-# heung evaluates Hl (DLMF 31.3.1), the solution of the general Heun equation
-# (DLMF 31.2.1) with H(0) = 1, by analytic continuation along the straight
-# segment from 0 to z. The first step uses the Maclaurin series of Hl (radius
-# min(1, |a|)) over at most a third of that radius. Every later step is a
-# Taylor series about the current center w, started from (H(w), H'(w)), with
-# a displacement of at most one third of the distance from w to the nearest
-# finite singular point. The plane cut along the rays
-# {t : t >= 1} and {t*a : t >= 1} is star-shaped about 0, so the segment never
-# crosses a cut.
-#
-# Cancellation can lose many more bits than any fixed number of guard bits
-# (a large delta, or a path that passes close to a singular point), so the
-# working precision adapts. The whole path is evaluated at two precisions that
-# differ by CHECK_BITS. The result is accepted when both values agree to the
-# caller's precision. It is returned as 0 when it lies within an estimate of
-# the rounding noise (2**-wp times the largest series sum on the path) and
-# that estimate is below 2**-(2*prec + 40) (see heung). The estimate does not
-# include error growth along the path. Otherwise the guard bits double, up to
-# maxprec. A fixed-precision context (fp) cannot adapt, so it evaluates the
-# path once and returns the value unchecked.
-#
-# The origin recurrence is DLMF 31.3.3 with n = j + 1. The recurrence at an
-# ordinary point is the plain Taylor recurrence of the equation multiplied by
-# z(z-1)(z-a).
-
 from .functions import defun
 
 CHECK_BITS = 20
@@ -44,70 +16,74 @@ def _min_terms(a, q, alpha, beta, gamma, delta, epsilon):
     return int(size) + 2
 
 
-def _origin_terms(ctx, h, a, q, alpha, beta, gamma, c):
-    # Yields t[1], t[2], ... where t[n] = b[n]*h**n and the Maclaurin
-    # coefficients b[n] satisfy (b[-1] = 0, b[0] = 1)
-    #   a*n*(gamma+n-1)*b[n] = A_n*b[n-1] - B_n*b[n-2],
-    #   A_n = q + (n-1)*((a+1)*(gamma+n-2) + c),  c = epsilon + a*delta,
-    #   B_n = (n-2+alpha)*(n-2+beta).
+def _origin_terms(ctx, z, a, q, alpha, beta, gamma, epsilon, delta):
+    # Generates the terms bt_n = b_n z^n, n = 1, 2, ..., of the power series of
+    # the local Heun function Hl at 0. Motygin (arXiv:1506.03848, section 3;
+    # DLMF 31.3.3 with n = j + 1) gives the recurrence, with
+    #   bt_{-1} = 0 and bt_0 = 1,
+    #   P_n bt_n = z Q_n bt_{n-1} + z^2 R_n bt_{n-2}.
+    eps_ad = epsilon + a*delta
     a1 = a + 1
-    h2 = h*h
-    prev2 = ctx.zero
-    prev1 = ctx.one
+    z2 = z*z
+    prev1 = ctx.one   # bt_{n-1}
+    prev2 = ctx.zero  # bt_{n-2}
     n = 0
     while True:
         n += 1
-        A = q + (n-1)*(a1*(gamma+n-2) + c)
-        B = (n-2+alpha)*(n-2+beta)
-        t = (A*h*prev1 - B*h2*prev2) / (a*n*(gamma+n-1))
-        yield t
+        P = a*n*(gamma - 1 + n)
+        Q = q + (n-1)*(a1*(gamma + n - 2) + eps_ad)
+        R = -(n - 2 + alpha)*(n - 2 + beta)
+        bt = (z*Q*prev1 + z2*R*prev2) / P
+        yield bt
         prev2 = prev1
-        prev1 = t
+        prev1 = bt
 
 
-def _ordinary_terms(ctx, w, h, tn, tn1, a, q, alpha, beta, gamma, delta,
-                    epsilon):
-    # Starts from tn = t[0] and tn1 = t[1]. Yields t[2], t[3], ... where
-    # t[n] = c[n]*h**n and H(w+u) = sum c[n] u**n.
-    # With P = z(z-1)(z-a), Q = gamma(z-1)(z-a) + delta*z(z-a) + epsilon*z(z-1)
-    # and T = alpha*beta*z - q, the equation is P H'' + Q H' + T H = 0. Write
-    # P(w+u) = p0 + p1 u + p2 u^2 + u^3, Q(w+u) = Q0 + Q1 u + Q2 u^2 and
-    # T(w+u) = r0 + r1 u. Then, with c[-1] = 0, for n >= 0:
-    #   p0 (n+2)(n+1) c[n+2] = - (n+1) (n p1 + Q0) c[n+1]
-    #       - (n(n-1) p2 + n Q1 + r0) c[n]
-    #       - ((n-1)(n-2) + (n-1) Q2 + r1) c[n-1]
-    p0 = w*(w-1)*(w-a)
-    p1 = 3*w*w - 2*(1+a)*w + a
-    p2 = 3*w - (1+a)
-    Q2 = gamma + delta + epsilon
-    k = gamma*(1+a) + delta*a + epsilon
-    Q1 = 2*Q2*w - k
-    Q0 = (Q2*w - k)*w + gamma*a
+def _ordinary_terms(ctx, z0, h, ct0, ct1, a, q, alpha, beta, gamma,
+                    delta, epsilon):
+    # Generates the terms ct_n = c_n h^n, n = 2, 3, ..., of the Taylor series
+    # about z_0 of a solution H of the Heun equation (in heung, the
+    # continuation of Hl), where h = z - z_0, ct0 = H(z_0) and
+    # ct1 = h H'(z_0). Motygin (arXiv:1506.03848, section 4) gives the
+    # recurrence, with
+    #   ct_{-1} = 0,
+    #   P_n ct_n = h Q_n ct_{n-1} + h^2 R_n ct_{n-2} + h^3 S_n ct_{n-3}.
+    gde = gamma + delta + epsilon
+    eps_ad = epsilon + a*delta
+    a1 = a + 1
     ab = alpha*beta
-    r0 = ab*w - q
-    r1 = ab
+    z0sq = z0*z0
+    p0 = z0*(z0 - 1)*(z0 - a)
     h2 = h*h
     h3 = h2*h
-    tnm1 = ctx.zero
-    n = 0
+    prev1 = ct1  # ct_{n-1}
+    prev2 = ct0  # ct_{n-2}
+    prev3 = ctx.zero  # ct_{n-3}
+    n = 1
     while True:
-        t = (-(n+1)*(n*p1 + Q0)*h*tn1
-             - (n*(n-1)*p2 + n*Q1 + r0)*h2*tn
-             - ((n-1)*(n-2) + (n-1)*Q2 + r1)*h3*tnm1) / (p0*(n+2)*(n+1))
-        yield t
-        tnm1 = tn
-        tn = tn1
-        tn1 = t
         n += 1
+        P = -n*(n-1)*p0
+        Q = (n-1)*((gde + 3*(n-2))*z0sq + (a1*(4 - 2*n - gamma) - eps_ad)*z0
+                   + a*(gamma + n - 2))
+        R = (((n-2)*(2*gde + 3*(n-3)) + ab)*z0 - q
+             - (n-2)*(a1*(gamma + n - 3) + eps_ad))
+        S = (n-3)*(gde + n - 4) + ab
+        ct = (h*Q*prev1 + h2*R*prev2 + h3*S*prev3) / P
+        yield ct
+        prev3 = prev2
+        prev2 = prev1
+        prev1 = ct
 
 
 def _series(ctx, terms, n, S0, S1, eps, run, nmin, maxterms):
-    # Sums terms whose first yielded term has index n + 1. S0 = sum t[m] and
-    # S1 = sum m*t[m] for m <= n. Stops after `run` consecutive terms that are
-    # exactly zero (the recurrence is then dead), or, once n >= nmin, after
-    # `run` consecutive terms with m*|t[m]| <= eps*max(|S0|, |S1|). The caller
-    # sets `run` above the number of earlier terms the recurrence uses (2 for
-    # the origin series, 3 for an ordinary center), so run zeros end a series.
+    # Adds the terms t_{n+1}, t_{n+2}, ... to the partial sums S0 = sum t_m
+    # and S1 = sum m*t_m, which start with the terms m <= n. Stops after
+    # `run` consecutive terms that are exactly zero (all later terms are then
+    # zero too), or, once n >= nmin, after `run` consecutive terms with
+    # m*|t_m| <= eps*max(|S0|, |S1|). The caller sets `run` above the number
+    # of earlier terms the recurrence uses (2 for the power series at 0, 3
+    # for the Taylor series about z_0), so `run` consecutive zero terms mean
+    # that all later terms are zero.
     # Raises NoConvergence before summing a term with index above maxterms.
     small = zeros = 0
     for t in terms:
@@ -157,13 +133,15 @@ def _on_ray(ctx, z, b):
 
 
 def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
-    # Evaluates H(z) along the segment 0 -> z at the current ctx.prec (wp)
-    # and returns (H(z), scale), where scale is the largest |H| or |h*H'| of
-    # any series sum on the path. 2**-wp * scale estimates the absolute
+    # Evaluates Hl(z) along the segment 0 -> z at the current ctx.prec (wp)
+    # and returns (Hl(z), scale), where scale is the largest |Hl| or |h*Hl'|
+    # of any series sum on the path. 2**-wp * scale estimates the absolute
     # rounding noise, without the growth of errors along the path. Returns
     # None when a step can no longer be resolved at this precision, so that
     # the caller retries with more bits. Raises NoConvergence when a series
-    # needs more than maxterms terms.
+    # needs more than maxterms terms. The segment from 0 to z never crosses
+    # the cuts {t : t >= 1} and {t*a : t >= 1}, because the plane without
+    # them is star-shaped about 0.
     wp = ctx.prec
     eps = ctx.ldexp(ctx.one, -wp)
     epsilon = 1 + alpha + beta - gamma - delta
@@ -171,8 +149,7 @@ def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
 
     # First step: Maclaurin series.
     w, h = _next_center(ctx, ctx.zero, z, min(ctx.one, abs(a))/3)
-    terms = _origin_terms(ctx, h, a, q, alpha, beta, gamma,
-                          epsilon + a*delta)
+    terms = _origin_terms(ctx, h, a, q, alpha, beta, gamma, epsilon, delta)
     S0, S1 = _series(ctx, terms, 0, ctx.one, ctx.zero, eps, 3, nmin,
                      maxterms)
     scale = max(abs(S0), abs(S1))
@@ -228,18 +205,9 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
 
     The keyword arguments *maxprec* (largest working precision in bits) and
     *maxterms* (largest term index in one series) limit the work, and
-    ``NoConvergence`` is raised when either is exceeded. By default *maxprec*
-    is ``int(1000*p**0.25 + 4*p)``, where `p` is the working precision in
-    bits, and *maxterms* is ``2*maxprec + 1000``.
-
-    In the ``fp`` context the precision is fixed: the path is evaluated once
-    in double precision, *maxprec* is not used, and the result is not
-    checked. Large parameters, or a path that passes close to a singular
-    point, can then give an inaccurate or completely wrong value without an
-    error. Extreme inputs can also raise ``OverflowError`` or
-    ``ZeroDivisionError``, or return ``inf`` or ``nan``. ``NoConvergence``
-    is raised when a series needs more than *maxterms* terms, or when `z` is
-    closer to a singular point than double precision resolves.
+    ``NoConvergence`` is raised when either is exceeded. *maxprec* bounds the
+    precision that the automatic increase (see the Algorithm section) may
+    reach, and *maxterms* bounds the length of each series.
 
     **Examples**
 
@@ -298,13 +266,13 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
 
     The power series at the origin is used for `|z| \le \min(1, |a|)/3`.
     Farther out, the solution is continued with Taylor series about points on
-    the segment, each step at most one third of the distance to the nearest
-    singular point. In the ``mp`` context the working precision is increased
+    the segment from 0 to `z`, each step at most one third of the distance to
+    the nearest singular point. Cancellation in these sums can lose many
+    bits, for large parameters or for a path that passes close to a singular
+    point. In the ``mp`` context the working precision is therefore increased
     automatically until two evaluations at different precisions agree, or
     until the value is within an estimate of the rounding noise and that
-    estimate is below `2^{-(2p+40)}`, where `p` is the precision in bits. In
-    the ``fp`` context neither the precision check nor the rule for zero below
-    applies.
+    estimate is below `2^{-(2p+40)}`, where `p` is the precision in bits.
 
     Hence a true value whose absolute size is below about `2^{-(2p+40)}` may
     be returned as exactly zero, because it cannot be told apart from
@@ -314,6 +282,14 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     zero is returned as 0 only when the estimate is small enough. An exact
     zero reached along a path that passes close to a singular point can raise
     ``NoConvergence`` instead.
+
+    The ``fp`` context works with ordinary 53-bit floats and cannot increase
+    the precision. The accuracy check is not made, small values are not
+    replaced by zero, and *maxprec* has no effect, so the result can be
+    inaccurate without an error, for example for large parameters or when the
+    segment from 0 to `z` passes close to a singular point. Extreme inputs can
+    also raise ``OverflowError`` or ``ZeroDivisionError``, or return ``inf``
+    or ``nan``.
 
     **References**
 
@@ -386,7 +362,8 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
             (v1, _), (v2, s2) = r1, r2
             # Both values come from the same path at different
             # precisions, so agreement means the guard bits sufficed.
-            if abs(v1 - v2) <= abs(v2)*ctx.ldexp(ctx.one, -(prec+2)):
+            if ctx.almosteq(v1, v2, rel_eps=ctx.ldexp(ctx.one, -(prec+2)),
+                            abs_eps=0):
                 break
             # At a zero of Hl only rounding noise remains, and two noisy
             # values rarely agree. Return 0 only when v2 is within the
