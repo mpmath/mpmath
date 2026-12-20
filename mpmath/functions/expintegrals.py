@@ -297,7 +297,9 @@ def expint(ctx, n, z):
         return ctx.exp(-z)/z
     if n == -1:
         return ctx.exp(-z)*(z+1)/z**2
-    return z**(n-1) * ctx.upper_gamma(1-n, z)
+    # n-1 and 1-n exactly: rounded, a huge order would change, and the
+    # result with it by a factor of about z
+    return z**ctx.fsub(n, 1, exact=True) * ctx.upper_gamma(ctx.fsub(1, n, exact=True), z)
 
 @defun_wrapped
 def li(ctx, z, offset=False):
