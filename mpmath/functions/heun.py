@@ -16,20 +16,20 @@ def _min_terms(a, q, alpha, beta, gamma, delta, epsilon):
     return int(size) + 2
 
 
-def _origin_terms(ctx, z, a, q, alpha, beta, gamma, epsilon, delta):
-    # Generates the terms bt_n = b_n z^n, n = 1, 2, ..., of the power series of
-    # the local Heun function Hl at 0. Motygin (arXiv:1506.03848, section 3;
-    # DLMF 31.3.3 with n = j + 1) gives the recurrence, with
+def _origin_terms(ctx, z, a, q, alpha, beta, gamma, epsilon, delta, maxterms):
+    # Generates the terms bt_n = b_n z^n, n = 1, 2, ..., maxterms, of the power
+    # series of the local Heun function Hl at 0. Motygin (arXiv:1506.03848,
+    # section 3; DLMF 31.3.3 with n = j + 1) gives the recurrence, with
     #   bt_{-1} = 0 and bt_0 = 1,
     #   P_n bt_n = z Q_n bt_{n-1} + z^2 R_n bt_{n-2}.
+    # Raises NoConvergence instead of producing the term with index
+    # maxterms + 1.
     eps_ad = epsilon + a*delta
     a1 = a + 1
     z2 = z*z
     prev1 = ctx.one   # bt_{n-1}
     prev2 = ctx.zero  # bt_{n-2}
-    n = 0
-    while True:
-        n += 1
+    for n in range(1, maxterms + 1):
         P = a*n*(gamma - 1 + n)
         Q = q + (n-1)*(a1*(gamma + n - 2) + eps_ad)
         R = -(n - 2 + alpha)*(n - 2 + beta)
@@ -37,17 +37,21 @@ def _origin_terms(ctx, z, a, q, alpha, beta, gamma, epsilon, delta):
         yield bt
         prev2 = prev1
         prev1 = bt
+    raise ctx.NoConvergence(f"heung: more than maxterms={maxterms} "
+                            "terms needed in one series")
 
 
 def _ordinary_terms(ctx, z0, h, ct0, ct1, a, q, alpha, beta, gamma,
-                    delta, epsilon):
-    # Generates the terms ct_n = c_n h^n, n = 2, 3, ..., of the Taylor series
-    # about z_0 of a solution H of the Heun equation (in heung, the
-    # continuation of Hl), where h = z - z_0, ct0 = H(z_0) and
+                    delta, epsilon, maxterms):
+    # Generates the terms ct_n = c_n h^n, n = 2, 3, ..., maxterms, of the
+    # Taylor series about z_0 of a solution H of the Heun equation (in
+    # heung, the continuation of Hl), where h = z - z_0, ct0 = H(z_0) and
     # ct1 = h H'(z_0). Motygin (arXiv:1506.03848, section 4) gives the
     # recurrence, with
     #   ct_{-1} = 0,
     #   P_n ct_n = h Q_n ct_{n-1} + h^2 R_n ct_{n-2} + h^3 S_n ct_{n-3}.
+    # Raises NoConvergence instead of producing the term with index
+    # maxterms + 1.
     gde = gamma + delta + epsilon
     eps_ad = epsilon + a*delta
     a1 = a + 1
@@ -59,9 +63,7 @@ def _ordinary_terms(ctx, z0, h, ct0, ct1, a, q, alpha, beta, gamma,
     prev1 = ct1  # ct_{n-1}
     prev2 = ct0  # ct_{n-2}
     prev3 = ctx.zero  # ct_{n-3}
-    n = 1
-    while True:
-        n += 1
+    for n in range(2, maxterms + 1):
         P = -n*(n-1)*p0
         Q = (n-1)*((gde + 3*(n-2))*z0sq + (a1*(4 - 2*n - gamma) - eps_ad)*z0
                    + a*(gamma + n - 2))
@@ -73,9 +75,11 @@ def _ordinary_terms(ctx, z0, h, ct0, ct1, a, q, alpha, beta, gamma,
         prev3 = prev2
         prev2 = prev1
         prev1 = ct
+    raise ctx.NoConvergence(f"heung: more than maxterms={maxterms} "
+                            "terms needed in one series")
 
 
-def _series(ctx, terms, n, S0, S1, eps, run, nmin, maxterms):
+def _series(ctx, terms, n, S0, S1, eps, run, nmin):
     # Adds the terms t_{n+1}, t_{n+2}, ... to the partial sums S0 = sum t_m
     # and S1 = sum m*t_m, which start with the terms m <= n. Stops after
     # `run` consecutive terms that are exactly zero (all later terms are then
@@ -83,14 +87,11 @@ def _series(ctx, terms, n, S0, S1, eps, run, nmin, maxterms):
     # m*|t_m| <= eps*max(|S0|, |S1|). The caller sets `run` above the number
     # of earlier terms the recurrence uses (2 for the power series at 0, 3
     # for the Taylor series about z_0), so `run` consecutive zero terms mean
-    # that all later terms are zero.
-    # Raises NoConvergence before summing a term with index above maxterms.
+    # that all later terms are zero. The generator `terms` raises
+    # NoConvergence when the sum needs more terms than maxterms allows.
     small = zeros = 0
     for t in terms:
         n += 1
-        if n > maxterms:
-            raise ctx.NoConvergence(f"heung: more than maxterms={maxterms} "
-                                    "terms needed in one series")
         S0 += t
         S1 += n*t
         zeros = zeros + 1 if not t else 0
@@ -149,9 +150,9 @@ def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
 
     # First step: Maclaurin series.
     w, h = _next_center(ctx, ctx.zero, z, min(ctx.one, abs(a))/3)
-    terms = _origin_terms(ctx, h, a, q, alpha, beta, gamma, epsilon, delta)
-    S0, S1 = _series(ctx, terms, 0, ctx.one, ctx.zero, eps, 3, nmin,
-                     maxterms)
+    terms = _origin_terms(ctx, h, a, q, alpha, beta, gamma, epsilon, delta,
+                          maxterms)
+    S0, S1 = _series(ctx, terms, 0, ctx.one, ctx.zero, eps, 3, nmin)
     scale = max(abs(S0), abs(S1))
     H = S0
     Hp = S1/h
@@ -164,8 +165,8 @@ def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
             return None
         t1 = Hp*h
         terms = _ordinary_terms(ctx, w, h, H, t1, a, q, alpha, beta, gamma,
-                                delta, epsilon)
-        S0, S1 = _series(ctx, terms, 1, H + t1, t1, eps, 4, nmin, maxterms)
+                                delta, epsilon, maxterms)
+        S0, S1 = _series(ctx, terms, 1, H + t1, t1, eps, 4, nmin)
         scale = max(scale, abs(S0), abs(S1))
         w = wn
         H = S0
