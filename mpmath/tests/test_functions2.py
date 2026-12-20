@@ -289,6 +289,16 @@ def test_elliptic_integrals():
     assert v.real.ae('0.4632848917264710404078033487934663562998345622611263332')
     assert v.imag.ae('1.0637961621753130852473300451583414489944099504180510966')
 
+def test_erf_huge_argument():
+    # z**2 was rounded to 4*prec+20 bits before going into exp()
+    cases = [(erf, mpc(0.5, 1e100)), (erf, mpc(1, 7.25e55)),
+             (erfc, mpc(1e50, 3)), (erfi, mpc(1e80, 1)),
+             (erfi, mpc(-5.7e48, -33601.8))]
+    for f, z in cases:
+        y = f(z)
+        with mp.workprec(600):
+            assert abs(y - f(z)) <= abs(f(z))*mpf(2)**-50
+
 def test_exp_integrals():
     x = +e
     z = e + sqrt(3)*j
