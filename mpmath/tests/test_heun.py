@@ -369,6 +369,11 @@ def test_maxterms_limit():
     with pytest.raises(mp.NoConvergence):
         heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, 0.25, maxterms=3)
     assert mp.prec == 53
+    # For these arguments the power series at 0 stays below 40 terms, but the
+    # Taylor series about later points on the path to z need more.
+    with pytest.raises(mp.NoConvergence):
+        heung(-4, 0.375, 0.5, 0.75, 1.25, 0, -3, maxterms=40)
+    assert mp.prec == 53
 
 
 def test_mpc_input_with_zero_imaginary_part_returns_mpc():
