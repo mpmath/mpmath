@@ -1,5 +1,4 @@
-import platform
-import sys
+import itertools
 
 import pytest
 
@@ -18,7 +17,9 @@ from mpmath import (agm, airyai, airyaizero, airybi, airybizero, appellf1, bei,
                     shi, si, spherharm, spherical_in, spherical_jn,
                     spherical_kn, spherical_yn, sqrt, struveh, struvel,
                     upper_gamma, whitm, whitw, zeta)
-from mpmath.libmp import BACKEND, NoConvergence
+from mpmath.libmp import (BACKEND, NoConvergence, fone, from_rational, fzero,
+                          libhyper)
+from mpmath.libmp.backend import MPQ
 
 
 def ae(x, y, tol=1e-12):
@@ -1534,6 +1535,182 @@ def test_hyper_param_accuracy():
     assert hyp0f1(fadd(-20,'1e-100',exact=True), 0.25).ae(1.85014429040102783e+49)
     assert hyp0f1((-20*10**100+1, 10**100), 0.25).ae(1.85014429040102783e+49)
 
+def test_hyper_terminating_zero():
+    # issue 1128
+    half = mpf('0.5')
+    for n, x in [(2, half), (2, -half), (5, half), (101, half), (299, half)]:
+        v = chebyu(n, x)
+        assert v == 0 and type(v) is mpf
+    assert gegenbauer(2, 1, half) == 0
+    assert hyp2f1(-2, 4, mpf('1.5'), mpf('0.25')) == 0
+    assert hyp2f1(-2, 4, mpf('1.5'), mpf('0.25'), zeroprec=500) == 0
+    assert hyp2f1(-5, 10, 3, half) == 0
+    assert hyp2f1(-5, 10, 3, half, zeroprec=500) == 0
+    for dps in [5, 50, 500]:
+        mp.dps = dps
+        assert chebyu(5, half) == 0
+        assert hyp2f1(-5, 10, 3, half) == 0
+
+def test_hyper_terminating_zero_complex():
+    v = chebyu(2, mpc('0.5'))
+    assert v == 0 and type(v) is mpc
+    # 2F0(-2,1,z) = 1 - 2*z + 2*z**2 = 2*(z-(1+j)/2)*(z-(1-j)/2)
+    z = mpc(0.5, 0.5)
+    v = hyp2f0(-2, 1, z)
+    assert v == 0 and type(v) is mpc
+    for n in [15, 40, 200]:
+        h = ldexp(1, -n)
+        v = hyp2f0(-2, 1, fadd(z, h, exact=True))
+        assert v == mpc(2*h**2, 2*h)
+    # Complex parameters
+    v = hyp1f1(-1, 1+j, 1+j)  # 1 - z/b
+    assert v == 0 and type(v) is mpc
+    v = hyp2f0(-1, 1+j, 0.5-0.5j)  # 1 - a*z
+    assert v == 0 and type(v) is mpc
+    v = mp.hypsum(2, 0, ('Z', 'C'), [-1, mpc(2, 0)], mpf('0.5'))
+    assert v == 0 and type(v) is mpc
+
+def test_hyper_terminating_near_zero():
+    # 2F1(-2,4,3/2,1/4+h) = 8*h*(2*h-1)/3
+    for n in [30, 100, 1000]:
+        z = fadd(0.25, ldexp(1, -n), exact=True)
+        p, q = 8*(2 - 2**n), 3*4**n
+        v = hyp2f1(-2, 4, mpf('1.5'), z)
+        assert v != 0
+        assert v._mpf_ == from_rational(p, q, 53, 'n')
+    # U_2(1/2-h) = 4*h*(h-1)
+    h = ldexp(1, -30)
+    assert chebyu(2, 0.5-h).ae(4*h*(h-1), rel_eps=4*eps, abs_eps=0)
+    # Too expensive for exact arithmetic
+    v = hyp2f1(10, -900, mpf('10.5'), mpf('0.99'))
+    assert v != 0
+    assert v.ae('1.9185370579660768203e-24', rel_eps=4*eps, abs_eps=0)
+    with mp.workdps(60):
+        ref = hyp2f1(10, -900, mpf('10.5'), mpf(0.99))
+    assert v.ae(ref, rel_eps=4*eps, abs_eps=0)
+    key = 2, 1, ('Z', 'Z', 'Q'), 'R'
+    coeffs = [10, -900, MPQ(21, 2)]
+    assert libhyper.hypsum_terminating_exact(key, coeffs, mpf('0.99')._mpf_, 53, 'n') is None
+
+def test_hyper_terminating_rounding():
+    # 2F1(-2,4,3/2,1/4+h) = 8*h*(2*h-1)/3
+    z = 0.25 + ldexp(1, -30)
+    p, q = 8*(2 - 2**30), 3*4**30
+    res = {}
+    for rnd in 'nfcdu':
+        mp.rounding = rnd
+        res[rnd] = hyp2f1(-2, 4, mpf('1.5'), z)
+        assert res[rnd]._mpf_ == from_rational(p, q, 53, rnd)
+    assert res['f'] == res['u'] < res['c'] == res['d'] < 0
+    assert res['n'] in (res['f'], res['c'])
+    # 1F1(-1,3,1+j) = (2-j)/3
+    key = 1, 1, ('Z', 'Z'), 'C'
+    for rnd in 'nfcdu':
+        v = libhyper.hypsum_terminating_exact(key, [-1, 3], (fone, fone), 53, rnd)
+        assert v == (from_rational(2, 3, 53, rnd), from_rational(-1, 3, 53, rnd))
+
+def test_hyper_terminating_regular():
+    # No cancellation
+    assert chebyu(5, 1) == 6
+    assert chebyu(5, inf) == inf
+    assert chebyu(300, mpf('0.5')) == 1
+    # Limit for the degree: 1F0(-n,z) = (1-z)**n
+    assert mp.hypsum(1, 0, ('Z',), [-1024], mpf(1)) == 0
+    pytest.raises(NoConvergence, lambda: mp.hypsum(1, 0, ('Z',), [-1025], mpf(1)))
+    pytest.raises(NoConvergence, lambda: chebyt(10**6, 1j))
+    # Explicit limit for the number of terms
+    args = 2, 1, ('Z', 'Z', 'Z'), [-5, 10, 3], mpf('0.5')
+    assert mp.hypsum(*args, maxterms=5) == 0
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxterms=4))
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxterms=1))
+    pytest.raises(NoConvergence, lambda: hyp2f1(-5, 10, 3, 0.5, maxterms=1,
+                                                force_series=True))
+
+def test_hyper_terminating_param_types():
+    types = [('Z', int), ('Q', MPQ), ('R', mpf), ('C', mpc)]
+    exact = libhyper.hypsum_terminating_exact
+    for (ta, a), (tb, b) in itertools.product(types, repeat=2):
+        flags = ta, tb
+        key = 1, 1, flags, 'R'
+        def raw(x):
+            return (mpf(x)._mpf_, fzero) if 'C' in flags else mpf(x)._mpf_
+        # Pole before the series terminates
+        assert exact(key, [a(-3), b(-1)], fone, 53, 'n') is None
+        if tb == 'Z':
+            pytest.raises(ZeroDivisionError,
+                          lambda: mp.hypsum(1, 1, flags, [a(-3), b(-1)], mpf(0.5)))
+        # 1 + z/3
+        for z, v in [(1.5, 1.5), (-3, 0)]:
+            assert exact(key, [a(-1), b(-3)], mpf(z)._mpf_, 53, 'n') == raw(v)
+            if ta == 'Z' or tb != 'Z':
+                assert mp.hypsum(1, 1, flags, [a(-1), b(-3)], mpf(z)) == v
+                assert mp.hypsum(1, 1, flags, [a(-1), b(-3)], mpc(z)) == v
+        # The numerator and the denominator vanish simultaneously:
+        # 1 + z + z**2/2
+        assert exact(key, [a(-2), b(-2)], mpf(-3)._mpf_, 53, 'n') == raw(2.5)
+    assert mp.hypsum(1, 1, ('Z', 'Z'), [-2, -2], mpf(-3)) == 2.5
+    assert mp.hypsum(1, 1, ('Z', 'Z'), [-1, -1], mpf(-1)) == 0
+    # The first vanishing numerator terminates the series, here before the pole:
+    # 1 - 7*z/2 + 7*z**2/2
+    key = 2, 1, ('Z', 'Z', 'Z'), 'R'
+    assert exact(key, [-7, -2, -4], mpf(2)._mpf_, 53, 'n') == mpf(8)._mpf_
+    for ta, a in types[1:3]:
+        v = mp.hypsum(3, 1, (ta, 'R', 'Q', 'R'), [a(-2), mpf(4), MPQ(-7), mpf(1.5)], mpf(0.25))
+        assert v.ae(mpf(73)/3)
+        v = mp.hypsum(2, 1, (ta, 'R', 'R'), [a(-2), mpf(4), mpf(1.5)], mpf(0.25))
+        assert v == 0 and type(v) is mpf
+        v = mp.hypsum(2, 1, (ta, 'R', 'R'), [a(-2), mpf(4), mpf(1.5)], mpf(0.25)+ldexp(1, -30))
+        assert v._mpf_ == from_rational(8*(2 - 2**30), 3*4**30, 53, 'n')
+
+def test_hyper_terminating_exact_declined(monkeypatch):
+    def exact(a, z, flag='R', **kwargs):
+        return libhyper.hypsum_terminating_exact((1, 0, (flag,), 'R'), [a], z._mpf_,
+                                                 53, 'n', **kwargs)
+    assert exact(mpf(-2), mpf(3)) == mpf(4)._mpf_
+    assert exact(mpf(-2), mpf(1)) == fzero
+    assert exact(mpf(0), mpf(3)) == fone
+    assert exact(-2, mpf(3), flag='Z', maxterms=2) == mpf(4)._mpf_
+    assert exact(-2, mpf(3), flag='Z', maxterms=1) is None
+    # Not terminating
+    for a in [mpf(2), mpf(-2.5), -2+ldexp(1, -40), inf, -inf, nan]:
+        assert exact(a, mpf(3)) is None
+    assert exact(MPQ(-1, 2), mpf(3), flag='Q') is None
+    assert exact(mpc(-2, ldexp(1, -40)), mpf(3), flag='C') is None
+    # Not finite, or with a huge exponent
+    for z in [inf, -inf, nan, ldexp(1, 10**15), ldexp(1, -10**15)]:
+        assert exact(mpf(-2), z) is None
+    assert exact(-ldexp(1, 10**15), mpf(3)) is None
+    for z in [mpc(inf, 1), mpc(1, nan)]:
+        assert libhyper.hypsum_terminating_exact((1, 0, ('Z',), 'C'), [-2],
+                                                 z._mpc_, 53, 'n') is None
+    for c in [inf, nan, mpf(10)**10000]:
+        assert libhyper.hypsum_terminating_exact((1, 1, ('Z', 'R'), 'R'), [-2, c],
+                                                 fone, 53, 'n') is None
+    assert exact(-2, fsub(1, ldexp(1, -9000), exact=True), flag='Z') is None
+    with monkeypatch.context() as m:
+        m.setattr(libhyper, 'MAX_WORK_BITS', 3)
+        assert exact(mpf(-2), mpf(2)) == fone
+        assert exact(mpf(-2), mpf(9)) is None
+
+    # Interaction with hypsum()
+    args = 2, 1, ('Z', 'Z', 'Q'), [-2, 4, MPQ(3, 2)], mpf('0.25')
+    assert mp.hypsum(*args) == 0
+    assert mp.hypsum(*args, maxprec=10) == 0
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxprec=10, maxterms=1))
+    calls = []
+    monkeypatch.setattr(libhyper, 'hypsum_terminating_exact',
+                        lambda *args: calls.append(args))
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args))
+    assert len(calls) == 1
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxprec=10))
+    assert len(calls) == 2
+    assert mp.hypsum(*args, zeroprec=200) == 0
+    assert len(calls) == 3
+    assert abs(mp.hypsum(*args, accurate_small=False)) < eps
+    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, accurate_small=False, maxprec=10))
+    assert mp.hypsum(*args[:4], mpf(3)).ae(33)
+    assert len(calls) == 3
+
 def test_hypercomb_zero_pow():
     # check that 0^0 = 1
     assert hypercomb(lambda a: (([0],[a],[],[],[],[],0),), [0]) == 1
@@ -1595,13 +1772,7 @@ def test_issue_239():
     x = ldexp(2476979795053773,-52)
     assert betainc(206, 385, 0, 0.55, 1).ae('0.99999999999999999999996570910644857895771110649954')
     mp.dps = 15
-    expected_exc = ValueError
-    if platform.machine() == 's390x' and sys.version_info < (3, 14):
-        # This case has recursion depth beyond platform capabilities, that
-        # could be controlled with sys.setrecursionlimit().  See issue #1046
-        # for details.
-        expected_exc = RecursionError
-    pytest.raises(expected_exc, lambda: hyp2f1(-5,5,0.5,0.5))
+    assert hyp2f1(-5,5,0.5,0.5) == 0  # T_5(0), see also issue 1128
 
 # Extra stress testing for Bessel functions
 # Reference zeros generated with the aid of scipy.special
