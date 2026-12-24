@@ -108,6 +108,13 @@ def test_matrix_slices():
     pytest.raises(IndexError, lambda: A[-4, 0])
     pytest.raises(IndexError, lambda: A[0, -4])
     pytest.raises(IndexError, lambda: A[:,1:6])
+    pytest.raises(IndexError, lambda: A[-4, :])
+    pytest.raises(IndexError, lambda: A[:, -4])
+    pytest.raises(IndexError, lambda: A.__setitem__((3, slice(None)), 1))
+    pytest.raises(IndexError, lambda: A.__setitem__((slice(None), 3), 1))
+    pytest.raises(IndexError, lambda: A.__setitem__((-4, slice(None)), 1))
+    pytest.raises(IndexError, lambda: A.__setitem__((slice(None), -4), 1))
+    assert A == matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     # Assign slice with matrix
     A1 = matrix(3)
