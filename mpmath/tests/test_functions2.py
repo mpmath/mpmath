@@ -1692,6 +1692,15 @@ def test_hyper_terminating_exact_declined(monkeypatch):
         assert exact(mpf(-2), mpf(2)) == fone
         assert exact(mpf(-2), mpf(9)) is None
 
+    # Huge integer or rational parameters exceed the exact-input size limit.
+    huge = 1 << (libhyper.MAX_INPUT_BITS + 1)
+    assert libhyper.hypsum_terminating_exact(
+        (1, 1, ('Z', 'Z'), 'R'), [-2, huge], fone, 53, 'n') is None
+    assert libhyper.hypsum_terminating_exact(
+        (1, 1, ('Z', 'Q'), 'R'), [-2, MPQ(huge, 3)], fone, 53, 'n') is None
+    assert libhyper.hypsum_terminating_exact(
+        (1, 1, ('Z', 'Q'), 'R'), [-2, MPQ(1, huge)], fone, 53, 'n') is None
+
     # Interaction with hypsum()
     args = 2, 1, ('Z', 'Z', 'Q'), [-2, 4, MPQ(3, 2)], mpf('0.25')
     assert mp.hypsum(*args) == 0
