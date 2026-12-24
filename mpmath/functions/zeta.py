@@ -258,27 +258,39 @@ def primezeta(ctx, s):
     if s == 0.5:
         return ctx.mpc(ctx.ninf, ctx.pi)
     r = ctx.re(s)
-    if r > ctx.prec:
-        return 0.5**s
-    else:
-        wp = ctx.prec + int(r)
-        def terms():
-            orig = ctx.prec
-            # zeta ~ 1+eps; need to set precision
-            # to get logarithm accurately
-            k = 0
-            while True:
-                k += 1
-                u = ctx.moebius(k)
-                if not u:
-                    continue
+    if ctx.isinf(r):
+        return ctx.mpc(ctx.zero) if isinstance(s, ctx.mpc) else ctx.zero
+    if 8*(r - 1) > ctx.prec:
+        # Sum p**-s directly.  The primes p > n contribute less than the
+        # integral of x**-r over x > n, that is n**(1-r)/(r-1), which is below
+        # 2**-(r+prec) for the n used here, while abs(P(s)) is on the order of
+        # 2**-r.  This n decreases with r (so r can be clipped) and never
+        # exceeds 2**10.
+        r = min(r, ctx.prec)
+        n = int(2**(1 + (ctx.prec + 1)/(r - 1))) + 1
+        s = ctx.fneg(s, exact=True)
+        return ctx.fsum(ctx.power(p, s) for p in ctx.list_primes(n))
+    def terms():
+        # zeta ~ 1+eps; need to set precision
+        # to get logarithm accurately. This must follow ctx.prec, which
+        # sum_accurately() increases in case of cancellation.
+        orig = ctx.prec
+        wp = orig + int(r)
+        k = 0
+        while True:
+            k += 1
+            u = ctx.moebius(k)
+            if not u:
+                continue
+            try:
                 ctx.prec = wp
                 t = u*ctx.ln(ctx.zeta(k*s))/k
-                if not t:
-                    return
-                #print ctx.prec, ctx.nstr(t)
+            finally:
                 ctx.prec = orig
-                yield t
+            if not t:
+                return
+            #print ctx.prec, ctx.nstr(t)
+            yield t
     return ctx.sum_accurately(terms)
 
 # TODO: for bernpoly and eulerpoly, ensure that all exact zeros are covered

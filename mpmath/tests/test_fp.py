@@ -1831,3 +1831,42 @@ def test_issue_493():
     assert ae(fp.beta(1100, 1), 1/1100)
     assert ae(fp.binomial(5, 2), 10.0)
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
+
+def test_primezeta_large_re():
+    for s, ref in [
+        (20, 9.5396112410362332635e-7),
+        (30, 9.3132743155230192068e-10),
+        (40, 9.0949478402556174757e-13),
+        (50, 8.8817842109308080145e-16),
+        (55, 2.7755575621361240955e-17),
+        (80, 8.2718061255303444037e-25),
+        (90, 8.0779356694631620332e-28),
+        (100, 7.8886090522101180735e-31),
+        (1000, 9.3326361850321887899e-302),
+        (10+3j, -0.00049229945637671773916-0.00085022965631327330745j),
+        (20-7j, 1.3278666519074573756e-7-9.4410828690594155461e-7j),
+        (40+5j, -8.6213174926480325053e-13+2.8967118169800051848e-13j),
+        (50+5j, -8.4192559194029920652e-16+2.8288195730055231905e-16j),
+        (55+5j, -2.6310174774734641617e-17+8.8400611387893629205e-18j),
+        (90+1j, 6.2138623596666850861e-28-5.1614880853396182834e-28j),
+        (1000+5j, -8.8466293250497692815e-302+2.9724144642599272548e-302j)]:
+        r = fp.primezeta(s)
+        assert type(r) is (complex if type(s) is complex else float)
+        assert ae(r, ref, tol=2e-15)
+    # issue 1300
+    assert ae(fp.primezeta(55)*2**55 - 1, 2.0652886196e-10, tol=1e-5)
+
+def test_primezeta_special():
+    assert fp.primezeta(1) == fp.inf
+    assert fp.primezeta(0.5) == complex(-fp.inf, fp.pi)
+    assert fp.primezeta(fp.inf) == 0.0
+    assert type(fp.primezeta(fp.inf)) is float
+    for s in [complex(fp.inf, 0), complex(fp.inf, 5)]:
+        r = fp.primezeta(s)
+        assert r == 0j and type(r) is complex
+    assert fp.isnan(fp.primezeta(fp.nan))
+    for s in [0, -1, -fp.inf, 1j, -1+2j]:
+        pytest.raises(ValueError, lambda: fp.primezeta(s))
+    # Underflow
+    assert fp.primezeta(1e10) == 0.0
+    assert fp.primezeta(1e10+3j) == 0.0
