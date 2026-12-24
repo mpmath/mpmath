@@ -108,6 +108,59 @@ def test_mnewton():
                  d2f=lambda x: polyval([6, 6], x))
     assert abs(f(x)) < 1000*eps
 
+@pytest.mark.parametrize('solver', ['mnewton', 'halley'])
+def test_d2f_without_df(solver):
+    # issue 1306
+    calls = []
+
+    def d2f(x):
+        calls.append(x)
+        return 6*x
+
+    x = findroot(lambda x: x**3 - 2, 1.5, solver=solver, d2f=d2f)
+    assert x.ae(mpf(2)**(mpf(1)/3))
+    assert calls
+
+@pytest.mark.parametrize('solver', ['mnewton', 'halley'])
+def test_d2f_with_df(solver):
+    # issue 1306
+    f = lambda x: x**3 - 2
+    df = lambda x: 3*x**2
+    root = mpf(2)**(mpf(1)/3)
+    calls = []
+
+    def d2f(x):
+        calls.append(x)
+        return 6*x
+
+    assert findroot(f, 1.5, solver=solver, df=df, d2f=d2f).ae(root)
+    assert calls
+
+@pytest.mark.parametrize('solver', [MNewton, Halley])
+def test_d2f_first_iterate(solver):
+    # issue 1306
+    f = lambda x: x**3 - 2
+    df = lambda x: 3*x**2
+    x0 = mpf(1.5)
+
+    def first(**kwargs):
+        return next(iter(solver(mp, f, [x0], **kwargs)))[0]
+
+    x1 = first(df=df, d2f=lambda x: 6*x)
+    # d2f omitted: df is differentiated numerically
+    assert x1.ae(first(df=df))
+    # with (wrong) zero d2f both methods reduce to Newton's method
+    newton = x0 - f(x0)/df(x0)
+    assert first(df=df, d2f=lambda x: mpf(0)).ae(newton)
+    assert not x1.ae(newton, 1e-3)
+
+@pytest.mark.parametrize('solver', ['mnewton', 'halley'])
+def test_d2f_omitted(solver):
+    f = lambda x: x**3 - 2
+    root = mpf(2)**(mpf(1)/3)
+    assert findroot(f, 1.5, solver=solver).ae(root)
+    assert findroot(f, 1.5, solver=solver, df=lambda x: 3*x**2).ae(root)
+
 def test_anewton():
     f = lambda x: (x - 2)**100
     x = findroot(f, 1., solver=ANewton)
