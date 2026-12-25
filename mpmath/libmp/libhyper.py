@@ -464,7 +464,7 @@ def hypsum_terminating_exact(key, coeffs, z, prec, rnd, maxterms=None):
                 rq *= re
         if rq < 0:
             rre, rim, rq = -rre, -rim, -rq
-        g = gcd(gcd(rq, rre), rim)
+        g = gcd(rq, rre, rim)
         if g != 1:
             rre //= g
             rim //= g
@@ -480,7 +480,7 @@ def hypsum_terminating_exact(key, coeffs, z, prec, rnd, maxterms=None):
         # needed (possibly repeated, for multiple factors).
         h = rq*(rre*rre + rim*rim)
         while True:
-            g = gcd(gcd(gcd(gcd(gcd(h, d), tre), tim), sre), sim)
+            g = gcd(h, d, tre, tim, sre, sim)
             if g == 1:
                 break
             tre //= g

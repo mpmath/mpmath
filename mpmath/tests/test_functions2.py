@@ -1535,15 +1535,15 @@ def test_hyper_param_accuracy():
     assert hyp0f1(fadd(-20,'1e-100',exact=True), 0.25).ae(1.85014429040102783e+49)
     assert hyp0f1((-20*10**100+1, 10**100), 0.25).ae(1.85014429040102783e+49)
 
-def test_hyper_terminating_zero():
+def test_issue_1128():
     # issue 1128
-    half = mpf('0.5')
+    half = 0.5
     for n, x in [(2, half), (2, -half), (5, half), (101, half), (299, half)]:
         v = chebyu(n, x)
         assert v == 0 and type(v) is mpf
     assert gegenbauer(2, 1, half) == 0
-    assert hyp2f1(-2, 4, mpf('1.5'), mpf('0.25')) == 0
-    assert hyp2f1(-2, 4, mpf('1.5'), mpf('0.25'), zeroprec=500) == 0
+    assert hyp2f1(-2, 4, 1.5, 0.25) == 0
+    assert hyp2f1(-2, 4, 1.5, 0.25, zeroprec=500) == 0
     assert hyp2f1(-5, 10, 3, half) == 0
     assert hyp2f1(-5, 10, 3, half, zeroprec=500) == 0
     for dps in [5, 50, 500]:
@@ -1552,7 +1552,7 @@ def test_hyper_terminating_zero():
         assert hyp2f1(-5, 10, 3, half) == 0
 
 def test_hyper_terminating_zero_complex():
-    v = chebyu(2, mpc('0.5'))
+    v = chebyu(2, 0.5+0j)
     assert v == 0 and type(v) is mpc
     # 2F0(-2,1,z) = 1 - 2*z + 2*z**2 = 2*(z-(1+j)/2)*(z-(1-j)/2)
     z = mpc(0.5, 0.5)
@@ -1575,18 +1575,18 @@ def test_hyper_terminating_near_zero():
     for n in [30, 100, 1000]:
         z = fadd(0.25, ldexp(1, -n), exact=True)
         p, q = 8*(2 - 2**n), 3*4**n
-        v = hyp2f1(-2, 4, mpf('1.5'), z)
+        v = hyp2f1(-2, 4, 1.5, z)
         assert v != 0
         assert v._mpf_ == from_rational(p, q, 53, 'n')
     # U_2(1/2-h) = 4*h*(h-1)
     h = ldexp(1, -30)
     assert chebyu(2, 0.5-h).ae(4*h*(h-1), rel_eps=4*eps, abs_eps=0)
     # Too expensive for exact arithmetic
-    v = hyp2f1(10, -900, mpf('10.5'), mpf('0.99'))
+    v = hyp2f1(10, -900, 10.5, 0.99)
     assert v != 0
     assert v.ae('1.9185370579660768203e-24', rel_eps=4*eps, abs_eps=0)
     with mp.workdps(60):
-        ref = hyp2f1(10, -900, mpf('10.5'), mpf(0.99))
+        ref = hyp2f1(10, -900, 10.5, 0.99)
     assert v.ae(ref, rel_eps=4*eps, abs_eps=0)
     key = 2, 1, ('Z', 'Z', 'Q'), 'R'
     coeffs = [10, -900, MPQ(21, 2)]
@@ -1599,7 +1599,7 @@ def test_hyper_terminating_rounding():
     res = {}
     for rnd in 'nfcdu':
         mp.rounding = rnd
-        res[rnd] = hyp2f1(-2, 4, mpf('1.5'), z)
+        res[rnd] = hyp2f1(-2, 4, 1.5, z)
         assert res[rnd]._mpf_ == from_rational(p, q, 53, rnd)
     assert res['f'] == res['u'] < res['c'] == res['d'] < 0
     assert res['n'] in (res['f'], res['c'])
@@ -1613,7 +1613,7 @@ def test_hyper_terminating_regular():
     # No cancellation
     assert chebyu(5, 1) == 6
     assert chebyu(5, inf) == inf
-    assert chebyu(300, mpf('0.5')) == 1
+    assert chebyu(300, 0.5) == 1
     # Limit for the degree: 1F0(-n,z) = (1-z)**n
     assert mp.hypsum(1, 0, ('Z',), [-1024], mpf(1)) == 0
     pytest.raises(NoConvergence, lambda: mp.hypsum(1, 0, ('Z',), [-1025], mpf(1)))
@@ -1781,7 +1781,9 @@ def test_issue_239():
     x = ldexp(2476979795053773,-52)
     assert betainc(206, 385, 0, 0.55, 1).ae('0.99999999999999999999996570910644857895771110649954')
     mp.dps = 15
-    assert hyp2f1(-5,5,0.5,0.5) == 0  # T_5(0), see also issue 1128
+    # This used to raise ValueError (RecursionError on s390x with Python
+    # < 3.14, see issue 1046).  Now it returns T_5(0) = 0, see issue 1128.
+    assert hyp2f1(-5,5,0.5,0.5) == 0
 
 # Extra stress testing for Bessel functions
 # Reference zeros generated with the aid of scipy.special
