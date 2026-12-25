@@ -2687,7 +2687,7 @@ def test_hypsum_directed_rounding():
     assert r1 == hyp0f1(1, 1)
 
 def test_issue_307():
-    assert laguerre(-9, 0, 2).ae(mpf(66769)/315*e**2)
+    assert laguerre(-9, 0, 2).ae(66769*e**2/315)
     assert fp.almosteq(fp.laguerre(-9, 0, 2), 1566.221862442859)
     assert laguerre(-2, 0, 1+2j).ae(exp(1+2j)*(2+2j))
     assert laguerre(-5, 1, -1.5).ae(0.2370757951577067)
