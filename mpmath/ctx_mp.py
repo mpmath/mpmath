@@ -720,8 +720,25 @@ maxterms, or set zeroprec."""
                     magnitude_check[n] = d
                 extraprec = max(extraprec, d - prec + 60)
             max_total_jump += abs(d)
+
+        # Severe cancellation in a terminating series: the sum may be exactly
+        # zero, which no amount of extra precision can establish.
+        def exact_sum():
+            zv = libmp.libhyper.hypsum_terminating_exact(key, coeffs, v, prec, rounding,
+                                                         kwargs.get('maxterms'))
+            if zv is None:
+                return
+            if 'C' in flags or key[3] == 'C':
+                return ctx.make_mpc(zv)
+            return ctx.make_mpf(zv)
+
+        exact_tried = not accurate_small
         while True:
             if extraprec > maxprec:
+                if not exact_tried:
+                    zv = exact_sum()
+                    if zv is not None:
+                        return zv
                 raise ctx.NoConvergence(ctx._hypsum_msg % (prec, prec+extraprec))
             wp = prec + extraprec
             if magnitude_check:
@@ -742,6 +759,11 @@ maxterms, or set zeroprec."""
             if jumps_resolved:
                 if accurate:
                     break
+                if not exact_tried:
+                    exact_tried = True
+                    zv = exact_sum()
+                    if zv is not None:
+                        return zv
                 # zero?
                 zeroprec = kwargs.get('zeroprec')
                 if zeroprec is not None:
