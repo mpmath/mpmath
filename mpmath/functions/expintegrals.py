@@ -103,7 +103,14 @@ def erfinv(ctx, x):
 @defun_wrapped
 def npdf(ctx, x, mu=0, sigma=1):
     sigma = ctx.convert(sigma)
-    return ctx.exp(-(x-mu)**2/(2*sigma**2)) / (sigma*ctx.sqrt(2*ctx.pi))
+    a = (x-mu)/sigma
+    # exp(-a**2/2) amplifies the relative rounding error in a by about
+    # a**2, so recompute a with extra precision.
+    m = ctx.mag(a)
+    if m > 0 and not ctx.isinf(a):
+        ctx.prec += 2*m
+        a = (x-mu)/sigma
+    return ctx.exp(-a**2/2) / (sigma*ctx.sqrt(2*ctx.pi))
 
 @defun_wrapped
 def ncdf(ctx, x, mu=0, sigma=1):
@@ -434,6 +441,11 @@ def fresnels(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return ctx.pi*z**3/6*ctx.hyp1f2((3,4),(3,2),(7,4),-ctx.pi**2*z**4/16)
 
 @defun_wrapped
@@ -442,4 +454,9 @@ def fresnelc(ctx, z):
         return ctx.mpf(0.5)
     if z == ctx.ninf:
         return ctx.mpf(-0.5)
+    # For large |z| the result oscillates with phase pi*z**2/2, which
+    # amplifies the rounding error in z**4 by about |z|**2.
+    m = ctx.mag(z)
+    if m > 0 and ctx.isfinite(z):
+        ctx.prec += 2*m
     return z*ctx.hyp1f2((1,4),(1,2),(5,4),-ctx.pi**2*z**4/16)

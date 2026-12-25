@@ -225,19 +225,33 @@ def complex_int_pow(a, b, n):
         n //= 2
     return wre, wim
 
+def _mpc_mag(z):
+    # an upper bound for log2(|z|), at least 0
+    return max([x[2]+x[3] for x in z if x[1]] + [0])
+
+def _mpc_log_mag(z):
+    # an upper bound for log2(|log(z)|), as |log(z)| <= |log(|z|)| + pi
+    m = max([x[2]+x[3] for x in z if x[1]] or [0])
+    return (abs(m)+1).bit_length() + 2
+
 def mpc_pow(z, w, prec, rnd=round_down):
     if w[1] == fzero:
         return mpc_pow_mpf(z, w[0], prec, rnd)
-    return mpc_exp(mpc_mul(mpc_ln(z, prec+10), w, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by w, so add the bits of w*log(z)
+    wp = prec + 10 + _mpc_mag(w) + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul(mpc_ln(z, wp), w, wp), prec, rnd)
 
 def mpc_pow_mpf(z, p, prec, rnd=round_down):
     psign, pman, pexp, pbc = p
     if pexp >= 0:
         return mpc_pow_int(z, (-1)**psign * (pman<<pexp), prec, rnd)
     if pexp == -1:
-        sqrtz = mpc_sqrt(z, prec+10)
+        # The error of sqrt(z) is multiplied by pman, so add its bits
+        sqrtz = mpc_sqrt(z, prec+10+pbc)
         return mpc_pow_int(sqrtz, (-1)**psign * pman, prec, rnd)
-    return mpc_exp(mpc_mul_mpf(mpc_ln(z, prec+10), p, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by p, so add the bits of p*log(z)
+    wp = prec + 10 + _mpc_mag((p,)) + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul_mpf(mpc_ln(z, wp), p, wp), prec, rnd)
 
 def mpc_pow_int(z, n, prec, rnd=round_down):
     a, b = z
@@ -277,7 +291,9 @@ def mpc_pow_int(z, n, prec, rnd=round_down):
         re = from_man_exp(re, int(n*aexp), prec, rnd)
         im = from_man_exp(im, int(n*bexp), prec, rnd)
         return re, im
-    return mpc_exp(mpc_mul_int(mpc_ln(z, prec+10), n, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by n, so add the bits of n*log(z)
+    wp = prec + 10 + n.bit_length() + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul_int(mpc_ln(z, wp), n, wp), prec, rnd)
 
 def mpc_sqrt(z, prec, rnd=round_down):
     """Complex square root (principal branch).
@@ -504,11 +520,23 @@ def mpc_tan(z, prec, rnd=round_down):
     im = mpf_div(sh, mag, prec, rnd)
     return re, im
 
+def _mpf_pi_mul_imag(b, prec):
+    """pi*b for the imaginary part b of the argument of cospi or sinpi.
+
+    cosh(pi*b) and sinh(pi*b) turn an absolute error e in pi*b into a
+    relative error of about e.  With mag = b[2] + b[3], |b| < 2**mag and
+    |pi*b| < 2**(mag + 2), so working with prec + mag + 2 bits makes the
+    absolute error of pi*b about 2**-prec.  The other 5 bits are guard bits,
+    the same 5 that were used before for all b.
+    """
+    wp = prec + 5 + max(0, b[2] + b[3] + 2)
+    return mpf_mul(b, mpf_pi(wp), wp)
+
 def mpc_cos_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_cos_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return mpf_cosh(b, prec, rnd), fzero
     wp = prec + 6
@@ -522,7 +550,7 @@ def mpc_sin_pi(z, prec, rnd=round_down):
     a, b = z
     if b == fzero:
         return mpf_sin_pi(a, prec, rnd), fzero
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         return fzero, mpf_sinh(b, prec, rnd)
     wp = prec + 6
@@ -554,7 +582,7 @@ def mpc_cos_sin_pi(z, prec, rnd=round_down):
     if b == fzero:
         c, s = mpf_cos_sin_pi(a, prec, rnd)
         return (c, fzero), (s, fzero)
-    b = mpf_mul(b, mpf_pi(prec+5), prec+5)
+    b = _mpf_pi_mul_imag(b, prec)
     if a == fzero:
         ch, sh = mpf_cosh_sinh(b, prec, rnd)
         return (ch, fzero), (fzero, sh)
@@ -790,6 +818,15 @@ def mpc_atanh(z, prec, rnd=round_down):
     if a == fzero and b == fnan:
         return fzero, fnan
     wp = prec + 15
+    if all(x == fzero or x[1] for x in z):
+        # For small |z|, log(1+z) - log(1-z) cancels to about 2*z, losing
+        # about -mag(z) bits.
+        mag = max((x[2] + x[3] for x in z if x[1]), default=0)
+        if mag < -prec:
+            # atanh(z) = z + z**3/3 + ..., where z**3/3 is below the precision
+            return mpc_pos(z, prec, rnd)
+        if mag < 0:
+            wp -= mag
     x = mpc_add(z, mpc_one, wp)
     y = mpc_sub(mpc_one, z, wp)
     x = mpc_ln(x, wp)

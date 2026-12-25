@@ -206,9 +206,10 @@ def test_mpc_init():
 
 def test_mpf_props():
     a = mpf(0.5)
-    assert a.man_exp == (1, -1)
-    pytest.raises(ValueError, lambda: inf.man_exp)
-    pytest.raises(ValueError, lambda: nan.man_exp)
+    with pytest.deprecated_call():
+        assert a.man_exp == (1, -1)
+        pytest.raises(ValueError, lambda: inf.man_exp)
+        pytest.raises(ValueError, lambda: nan.man_exp)
     assert a.man == 1
     assert a.exp == -1
     assert a.bc == 1
@@ -583,7 +584,8 @@ def test_ctx_mag():
     assert mp.mag(MPQ(0)) == mpf('-inf')
 
 def test_to_man_exp():
-    assert to_man_exp(fnone, signed=False) == (1, 0)
+    with pytest.deprecated_call():
+        assert to_man_exp(fnone, signed=False) == (1, 0)
 
 def test_rand_precision():
     """
@@ -821,3 +823,13 @@ def test_autoprec_verbose(capsys):
     assert autoprec(f, verbose=True)(x) != f(x)
     captured = capsys.readouterr()
     assert captured.out.find("autoprec: target=53") >= 0
+
+
+def test_issue_1251():
+    a = (0, MPZ(422212465065985), -48, 49)
+    b = (0, MPZ(4820814132776970826625886277023487807566608981348378505904129),
+         -249, 202)
+    s_ab = mpf_sub(a, b, 1, 'n')
+    assert s_ab == (0, MPZ(1), 0, 1)
+    s_ba = mpf_sub(b, a, 1, 'n')
+    assert s_ba == (1, MPZ(1), 0, 1)

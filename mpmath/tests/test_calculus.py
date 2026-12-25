@@ -4,8 +4,8 @@ from hypothesis import strategies as st
 
 from mpmath import (arange, chebyfit, cos, cosm, differint, e, euler, exp,
                     expm, fft, fourier, fourierval, inf, invertlaplace, invfft,
-                    j, limit, log, logm, matrix, mp, mpf, norm, pade, pi,
-                    polyroots, polyval, sin, sinm, sqrt, libmp)
+                    j, libmp, limit, log, logm, matrix, mp, mpf, norm, pade,
+                    pi, polyroots, polyval, sin, sinm, sqrt)
 
 
 def test_approximation():
@@ -18,7 +18,8 @@ def test_approximation():
 
 def test_chebyfit():
     f = lambda x: cos(2-2*x)/x
-    p, err = chebyfit(f, [2, 4], 8, error=True, asc=False)
+    with pytest.deprecated_call():
+        p, err = chebyfit(f, [2, 4], 8, error=True, asc=False)
     assert err < 1e-5
     p = p[::-1]
     for i in range(10):
@@ -41,8 +42,9 @@ def test_polyval():
     p = [5, -2, 0, 4]
     assert polyval(p, 4) == 253
     assert polyval(p, 4, derivative=True) == (253, 190)
-    assert polyval([1, 2, 3], 2, asc=False) == 11
-    assert polyval(list(reversed(p)), 4, asc=False) == 253
+    assert polyval([3, 2, 1], 2) == 11
+    with pytest.deprecated_call():
+        assert polyval(list(reversed(p)), 4, asc=False) == 253
 
 def test_polyroots():
     p = polyroots([-4,1])
@@ -53,7 +55,8 @@ def test_polyroots():
     #this is not a real test, it only tests a specific case
     assert polyroots([1]) == []
     pytest.raises(ValueError, lambda: polyroots([0]))
-    p, q = polyroots([1,2,3], asc=False)
+    with pytest.deprecated_call():
+        p, q = polyroots([1,2,3], asc=False)
     assert p.ae(-1 - sqrt(2)*j)
     assert q.ae(-1 + sqrt(2)*j)
 

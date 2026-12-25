@@ -173,6 +173,19 @@ def test_struve():
     assert struvel(2,3).ae(1.7476573277362782744)
     assert struvel(-2.5,3).ae(1.5153394466819651377)
 
+def test_struve_large_argument():
+    # The phase z of struveh, and the exponent z of struvel, amplify the
+    # rounding error in (z/2)**2
+    for z in [1e15, -1e20, 1.29e30]:
+        for n in [0, 1, 2.5]:
+            with mp.workdps(60):
+                ref = struveh(n, z)
+            assert abs(struveh(n, z)/ref - 1) < 1e-14
+    z = 1e15
+    with mp.workdps(60):
+        ref = struvel(0, z)
+    assert abs(struvel(0, z)/ref - 1) < 1e-14
+
 def test_whittaker():
     assert whitm(2,3,4).ae(49.753745589025246591)
     assert whitw(2,3,4).ae(14.111656223052932215)
@@ -321,6 +334,14 @@ def test_exp_integrals():
     assert shi(-inf) == -inf
     assert chi(0) == -inf
     assert chi(inf) == inf
+
+def test_fresnel_large_argument():
+    # The phase pi*z**2/2 amplifies the rounding error in z**4
+    for z in [-1.7e10, 1e6+1.13j]:
+        for f in [fresnels, fresnelc]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
 
 def test_ei():
     assert ei(0) == -inf
@@ -1221,6 +1242,13 @@ def test_pdf():
         with mp.workdps(60):
             ref = ncdf(x, mu, sigma)
         assert abs(ncdf(x, mu, sigma)/ref - 1) < 1e-14
+    # Far from mu: rounding error in (x-mu)/sigma used to be amplified.  The
+    # fractional part of x makes (x-mu)**2 inexact; for integer x it is exact.
+    for x, mu, sigma in [(1e5+0.1, 0, 1), (-1e7-0.1, 0, 1),
+                         (1e7+0.1, 1, 3)]:
+        with mp.workdps(60):
+            ref = npdf(x, mu, sigma)
+        assert abs(npdf(x, mu, sigma)/ref - 1) < 1e-14
 
 def test_lambertw():
     assert lambertw(0) == 0
