@@ -695,8 +695,58 @@ def test_primezeta():
     assert primezeta(0.9).ae(1.8388316154446882243 + 3.1415926535897932385j)
     assert primezeta(4).ae(0.076993139764246844943)
     assert primezeta(1) == inf
+    assert primezeta(0.5) == mpc(-inf, pi)
     assert primezeta(inf) == 0
+    assert primezeta(mpc(inf, 5)) == 0
     assert isnan(primezeta(nan))
+    for s in [0, -1, -inf, 1j, -1+2j]:
+        pytest.raises(ValueError, lambda: primezeta(s))
+    # The sum is 2**-s to working precision
+    for s in [1e10, 1e100]:
+        assert primezeta(s) == mpf(2)**-s
+    # s must not be rounded to the working precision
+    with mp.workprec(300):
+        s = 2**30 + pi
+        ref = mpf(2)**-s
+    assert mp.almosteq(primezeta(s), ref, rel_eps=1e-15, abs_eps=0)
+    # Few primes are needed even if the precision is tiny
+    with mp.workprec(1):
+        assert primezeta(3) == 0.125
+
+def test_primezeta_near_zero():
+    # References computed at 300 bits, with and without the Euler factors
+    # of the primes below 20 taken out of zeta(k*s).
+    for s, ref in [(1.0619241759220708+23.717330391851053j,
+                    mpc('-7.8891626647054447952e-17', '-4.60046104132111253e-16')),
+                   (1.4472109399474287+38.108212107568633j,
+                    mpc('9.65890911497927408e-16', '1.3930092781093337931e-16'))]:
+        assert mp.almosteq(primezeta(s), ref, rel_eps=1e-15, abs_eps=0)
+
+def test_issue_1300():
+    with mp.workdps(50):
+        # The next terms, (2/5)**184 and so on, are below 1e-73
+        assert mp.almosteq(primezeta(184)*2**184 - 1, (mpf(2)/3)**184,
+                           rel_eps=1e-17, abs_eps=0)
+
+@pytest.mark.parametrize('prec', [53, 169, 336])
+def test_primezeta_large_re(prec):
+    wp = prec + 10  # working precision in primezeta()
+    r0 = 1 + wp/8  # direct summation is used above this
+    mp.prec = prec
+    for r in [r0 - 0.5, r0, r0 + 0.5, wp//4, wp//2, prec - 1, prec, prec + 1,
+              wp, wp + 1, int(1.2*prec), int(prec/0.585), int(prec/0.585) + 1,
+              int(wp/0.584) + 1, 10*prec]:
+        for s in [mpf(r), mpc(r, 5), mpc(r, -1000.25)]:
+            with mp.workprec(3*prec + 100):
+                ref = mp.fsum(mp.power(p, -s) for p in mp.list_primes(1000))
+            assert abs(primezeta(s) - ref) <= abs(ref)*mpf(2)**(1 - prec)
+
+@pytest.mark.parametrize('s', [9, 20, 64, 100.5, 20+3j, 64-50.25j])
+def test_primezeta_methods_agree(s):
+    # The precision is high enough to use zeta(k*s) for the reference
+    with mp.workprec(1000):
+        ref = primezeta(s)
+    assert mp.almosteq(primezeta(s), ref, rel_eps=mp.eps, abs_eps=0)
 
 def test_secondzeta():
     assert secondzeta(2, 0.6).ae(0.022849870007492626)
