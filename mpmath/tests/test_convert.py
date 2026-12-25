@@ -220,6 +220,8 @@ def test_conversion_methods():
     assert x.__rtruediv__(a) is NotImplemented
     assert x.__mod__(a) is NotImplemented
     assert x.__rmod__(a) is NotImplemented
+    assert x.__rfloordiv__(a) is NotImplemented
+    assert x.__rdivmod__(a) is NotImplemented
     assert x.__pow__(a) is NotImplemented
     assert x.__rpow__(a) is NotImplemented
     assert z.__add__(a) is NotImplemented
@@ -246,6 +248,13 @@ def test_mpmathify():
     assert mpmathify('2+3*I') == mpc(2, 3)
     assert mpmathify('2+3I') == mpc(2, 3)
     assert mpmathify('2/3 + 4/5j') == mpc(2/3, 4/5)
+    # see issue 1262
+    assert mpmathify('j') == mpc(0, 1)
+    assert mpmathify('-j') == mpc(0, -1)
+    assert mpmathify('1-j') == mpc(1, -1)
+    assert mpmathify('(1+j)') == mpc(1, 1)
+    for s in ['', '-', '(1', 'e5', '()']:
+        pytest.raises(TypeError, lambda: mpmathify(s))
 
 def test_issue548():
     try:

@@ -355,9 +355,24 @@ def test_zeta_negative():
 
 def test_issue_1240():
     for s, a in [(13, -0.4999999879220124), (3, -2.4994443912584825),
-                 (33, -123.5), (mpc(7, 0.5), mpc(-0.5555802597, 0.0039321131))]:
+                 (33, -123.5), (7+0.5j, -0.5555802597+0.0039321131j),
+                 (1.5+20j, -25.20614321787104+0.6290927678828852j),
+                 (8+200j, 0.37010135203209-0.07008875879944851j),
+                 (2+5000j, 100.80062772862999+0.1963905277660333j)]:
         ref = extraprec(600)(zeta)(s, a)
         assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
+    for s, a, d in [(1.5+20j, -25.20614321787104+0.6290927678828852j, 1),
+                    (5j, -2.5+0.5j, 0), (-2+3j, 0.3+0.5j, 1)]:
+        ref = extraprec(600)(zeta)(s, a, d)
+        assert zeta(s, a, d).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
+
+def test_issue_518():
+    # psi(m, z) has poles at z = 0, -1, -2, ... for every order m
+    for m, z in [(0, 0), (1, 0), (1, -74), (2, -3+0j)]:
+        pytest.raises(ValueError, lambda: psi(m, z))
+    # values close to the poles: fp.psi agrees with mp.psi
+    for z in [-28.3, -28.4, -74.1]:
+        assert mp.psi(1, z).ae(fp.psi(1, z))
 
 def test_polygamma():
     psi0 = lambda z: psi(0,z)
@@ -389,6 +404,14 @@ def test_polygamma():
     assert psi0(-100.5).ae(4.615124601338064)
     assert psi0(3+0j).ae(psi0(3))
     assert psi0(-100+3j).ae(4.6106071768714086321+3.1117510556817394626j)
+    # issue 976: large negative Re(z), computed with the reflection formula
+    assert psi(1,-1000.25).ae(19.738209551699784882)
+    assert psi(2,-1000.25).ae(124.02510572269784414)
+    assert psi(2,-1000.5).ae(-9.9800274700264395948e-7)
+    assert psi(5,-300.75).ae(492231.26711055586209)
+    assert psi(3,-1000.25+0.5j).ae(-22.938286166428595312 - 63.984171161410486093j)
+    assert psi(10,-500.5-3j).ae(-3.6351382385142817721e-22 - 3.9238964020038683697j)
+    pytest.raises(ValueError, lambda: psi(1,-1000))
     assert isnan(psi(2,mpc(0,inf)))
     assert isnan(psi(2,mpc(0,nan)))
     assert isnan(psi(2,mpc(0,-inf)))

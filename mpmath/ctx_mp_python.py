@@ -119,9 +119,9 @@ class _mpf(mpnumeric):
         return x
 
     man_exp = property(lambda self: to_man_exp(self._mpf_, signed=False))
-    man = property(lambda self: self.man_exp[0])
-    exp = property(lambda self: self.man_exp[1])
-    bc = property(lambda self: self.man.bit_length())
+    man = property(lambda self: self._mpf_[1])
+    exp = property(lambda self: self._mpf_[2])
+    bc = property(lambda self: self._mpf_[3])
 
     real = property(lambda self: self)
     imag = property(lambda self: self.context.zero)
@@ -348,6 +348,18 @@ class _mpf(mpnumeric):
     def __divmod__(self, other):
         mod = self % other
         return (self - mod) / other, mod
+
+    def __rfloordiv__(self, other):
+        other = self.mpf_convert_lhs(other)
+        if other is NotImplemented:
+            return other
+        return other // self
+
+    def __rdivmod__(self, other):
+        other = self.mpf_convert_lhs(other)
+        if other is NotImplemented:
+            return other
+        return divmod(other, self)
 
     def __pow__(self, other):
         mpf, new, (prec, rounding) = self._ctxdata

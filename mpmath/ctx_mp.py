@@ -28,7 +28,7 @@ from .libmp.libmpf import mpf_rand
 get_complex = re.compile(r"""
     \(?
     (?P<re>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+))??
-    (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])?
+    (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])
     \)?$
 """, re.VERBOSE | re.IGNORECASE)
 
@@ -611,6 +611,8 @@ class MPContext(BaseMPContext, StandardBaseContext):
                 if not re:
                     re = 0
                 im = match.group('im').rstrip('jiJI*')
+                if im in ('', '+', '-'):
+                    im += '1'
                 return ctx.mpc(ctx.convert(re), ctx.convert(im))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_

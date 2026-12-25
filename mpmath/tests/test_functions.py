@@ -1509,6 +1509,18 @@ def test_cospi_sinpi():
     assert cospi(1e-15) == 1
     assert cospi(1e-15, rounding='d') < 1
 
+def test_cospi_sinpi_large_imaginary_part():
+    # cosh(pi*y) and sinh(pi*y) amplify the rounding error in pi*y
+    for z in [3e6j, 0.25+3e6j, -321369.43216532079+3087046.7046741229j,
+              -2.5+4e8j, 1e15+0.25-1e5j]:
+        with mp.workdps(60):
+            c_ref, s_ref = cospi_sinpi(z)
+        c, s = cospi_sinpi(z)
+        assert abs(c/c_ref - 1) < 1e-14
+        assert abs(s/s_ref - 1) < 1e-14
+        assert abs(cospi(z)/c_ref - 1) < 1e-14
+        assert abs(sinpi(z)/s_ref - 1) < 1e-14
+
 def test_expj():
     assert expj(0) == 1
     assert expj(1).ae(exp(j))
@@ -1706,6 +1718,14 @@ def test_atanh():
     # issue 1158:
     assert atanh(1j) == +atanh(1j)
     assert atanh(mpc(0, inf)) == +atanh(mpc(0, inf))
+
+def test_complex_atanh_small_argument():
+    # log(1+z) - log(1-z) cancels to about 2*z
+    for z in [1.3e-8+0.7e-8j, 1e-12-1e-16j, -1e-16+2e-16j, 1e-30+0j, 1e-200+1e-200j]:
+        for f in [atanh, atan]:
+            with mp.workdps(60):
+                ref = f(z)
+            assert abs(f(z)/ref - 1) < 1e-14
 
 def test_expm1():
     assert expm1(0) == 0

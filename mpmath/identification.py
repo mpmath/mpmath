@@ -3,6 +3,8 @@ Implements PSLQ for integer relation detection, LLL lattice reduction,
 and algorithms for constant recognition.
 """
 
+import sys
+import warnings
 from operator import index
 
 from .libmp import int_types
@@ -315,7 +317,14 @@ def pslq(ctx, x, tol=None, maxcoeff=1000, maxsteps=100, verbose=False):
         print(f"Could not find an integer relation. Norm bound: {norm}")
     return None
 
-def findpoly(ctx, x, n=1, asc=True, *,
+if sys.version_info >= (3, 15):
+    from builtins import sentinel
+else:  # pragma: no cover
+    from typing_extensions import Sentinel as sentinel
+
+_True = sentinel('True')
+
+def findpoly(ctx, x, n=1, asc=_True, *,
              tol=None, maxcoeff=1000, maxsteps=100, verbose=False):
     r"""
     ``findpoly(x, n)`` returns the coefficients of an integer
@@ -334,7 +343,7 @@ def findpoly(ctx, x, n=1, asc=True, *,
     at high precision; preferably 50 digits or more.
 
     If *asc=False*, descending order of coefficients is used (the term
-    of largest degree - first).
+    of largest degree - first).  This option is deprecated.
 
     **Examples**
 
@@ -423,6 +432,8 @@ def findpoly(ctx, x, n=1, asc=True, *,
     bound has been reached). Running with ``verbose=True`` to get an
     idea what is happening can be useful.
     """
+    if asc is not _True:
+        warnings.warn("asc option is deprecated", DeprecationWarning)
     x = ctx.mpf(x)
     if n < 1:
         raise ValueError("n cannot be less than 1")
@@ -811,7 +822,11 @@ def identify(ctx, x, constants=[], tol=None, maxcoeff=1000, full=False,
                 q = ctx.pslq([ctx.one, t, t**2], tol, M)
                 if q is not None and len(q) == 3 and q[2]:
                     aa, bb, cc = q
-                    if max(abs(aa),abs(bb),abs(cc)) <= M:
+                    # A zero discriminant means a double rational root,
+                    # which the linear search above would have found if
+                    # it were genuine: here it is a spurious relation.
+                    if (max(abs(aa),abs(bb),abs(cc)) <= M
+                            and bb**2 - 4*aa*cc):
                         s = quadraticstring(ctx,t,aa,bb,cc)
             if s:
                 if cn == '1' and ('/$c' in ftn):
