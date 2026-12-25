@@ -365,11 +365,9 @@ def test_issue_518():
 
 def test_issue_1273():
     # Arb reference value
-    assert zeta(mpc(30, 1), 1000).ae(mpc('2.76529054939859e-89',
-                                         '-2.13969996376802e-89'),
-                                     rel_eps=1e-13, abs_eps=0)
-    for s, a in [(mpc(20, 5), 100), (mpc(10, 1), 10**6),
-                 (mpc(30.5, 0), 1000), (mpc(5, 1), 50)]:
+    assert zeta(30+1j, 1000).ae(mpc(2.76529054939859e-89-2.13969996376802e-89j),
+                                rel_eps=1e-13, abs_eps=0)
+    for s, a in [(20+5j, 100), (10+1j, 10**6), (30.5+0j, 1000), (5+1j, 50)]:
         ref = extraprec(600)(zeta)(s, a)
         assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
 
