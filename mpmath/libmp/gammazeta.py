@@ -815,9 +815,56 @@ def mpc_psi(m, z, prec, rnd=round_down):
             return (fnan, fnan)
     if im == fzero and (re == fzero or (man and sign and exp >= 0)):
         raise ValueError("polygamma pole")
-    # Recurrence
     w = to_int(re)
     n = int(0.4*wp + 4*m)
+    if w < -(2*m + 24):
+        # Use reflection formula (DLMF 5.15.6).  It evaluates psi^(m) at 1 - z
+        # instead, which needs the recurrence at most n - 1 + Re(z) times,
+        # plus a fixed cost for the sine, the cotangent and the polynomial S_m
+        # below.  Writing the m-th derivative of cot(pi*z) as a polynomial
+        # in cot(pi*z) gives
+        #
+        #     psi^(m)(z) = (-1)^m * (psi^(m)(1-z) - pi^(m+1) * S_m(c) / s^2)
+        #
+        # with c = cot(pi*z), s = sin(pi*z), S_1 = 1 and
+        #
+        #     S_(m+1)(x) = 2*x*S_m(x) + (1+x^2)*S_m'(x).
+        #
+        # Poles were rejected above, so s is not zero.
+        poly = [MPZ_ONE]
+        for j in range(m-1):
+            t = [MPZ_ZERO] * (len(poly)+1)
+            for k, c in enumerate(poly):
+                t[k+1] += (k+2)*c
+                if k:
+                    t[k-1] += k*c
+            poly = t
+        # All coefficients of S_m are positive, so for real c the sum has
+        # no cancellation. For a large imaginary part, c is close to i or
+        # -i, where |S_m(c)| is about 2^(m-1) while the terms add up to
+        # about sum(poly): add the difference in bits to the precision.
+        pp = wp
+        if im != fzero:
+            pp += max(0, sum(poly).bit_length() - m + 1)
+        s = mpc_sin_pi(z, pp)
+        c = mpc_div(mpc_cos_pi(z, pp), s, pp)
+        # S_m has only powers of the same parity as m-1: evaluate it as a
+        # polynomial in c^2 with Horner's rule, then multiply by c if m is
+        # even.
+        c2 = mpc_square(c, pp)
+        v = mpc_zero
+        for k in range(m-1, -1, -2):
+            v = mpc_add_mpf(mpc_mul(v, c2, pp), from_int(poly[k]), pp)
+        if not (m & 1):
+            v = mpc_mul(v, c, pp)
+        v = mpc_div(v, mpc_square(s, pp), pp)
+        v = mpc_mul_mpf(v, mpf_pow_int(mpf_pi(pp), m+1, pp), pp)
+        v = mpc_sub(mpc_psi(m, mpc_sub(mpc_one, z, wp), wp), v, prec, rnd)
+        if m & 1:
+            v = mpc_neg(v)
+        return v
+    # Apply the recurrence (DLMF 5.15.5) N = max(n - w, 0) times, then use
+    # the asymptotic expansion (DLMF 5.15.9) at z+N, where Re(z+N) > n - 1.
     s = mpc_zero
     if w < n:
         for k in range(w, n):

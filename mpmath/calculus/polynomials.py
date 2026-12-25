@@ -1,5 +1,15 @@
+import sys
+import warnings
+
 from .calculus import defun
 
+
+if sys.version_info >= (3, 15):
+    from builtins import sentinel
+else:  # pragma: no cover
+    from typing_extensions import Sentinel as sentinel
+
+_True = sentinel('True')
 
 #----------------------------------------------------------------------------#
 #                                Polynomials                                 #
@@ -7,7 +17,7 @@ from .calculus import defun
 
 # XXX: extra precision
 @defun
-def polyval(ctx, coeffs, x, derivative=False, asc=True):
+def polyval(ctx, coeffs, x, derivative=False, asc=_True):
     r"""
     Given coefficients `[c_0, c_1, c_2, \ldots, c_n]` and a number `x`,
     :func:`~mpmath.polyval` evaluates the polynomial
@@ -28,11 +38,14 @@ def polyval(ctx, coeffs, x, derivative=False, asc=True):
         (2.75, 3.0)
 
     If *asc=False*, descending order of coefficients is used (the term
-    of largest degree - first).
+    of largest degree - first).  This option is deprecated.
 
     The coefficients and the evaluation point may be any combination
     of real or complex numbers.
     """
+    if asc is not _True:
+        warnings.warn("asc option is deprecated", DeprecationWarning)
+
     if not coeffs:
         return ctx.zero
     if not asc:
@@ -50,7 +63,7 @@ def polyval(ctx, coeffs, x, derivative=False, asc=True):
 
 @defun
 def polyroots(ctx, coeffs, maxsteps=50, cleanup=True, extraprec=10,
-              error=False, roots_init=None, asc=True):
+              error=False, roots_init=None, asc=_True):
     """
     Computes all roots (real or complex) of a given polynomial.
 
@@ -63,7 +76,7 @@ def polyroots(ctx, coeffs, maxsteps=50, cleanup=True, extraprec=10,
     where *err* is an estimate of the maximum error among the computed roots.
 
     If *asc=False*, descending order of coefficients is used (the term
-    of largest degree - first).
+    of largest degree - first).  This option is deprecated.
 
     **Examples**
 
@@ -159,6 +172,8 @@ def polyroots(ctx, coeffs, maxsteps=50, cleanup=True, extraprec=10,
     1. [Wikipedia]_ https://en.wikipedia.org/wiki/Durand-Kerner_method
 
     """
+    if asc is not _True:
+        warnings.warn("asc option is deprecated", DeprecationWarning)
     if len(coeffs) <= 1:
         if not coeffs or not coeffs[0]:
             raise ValueError("Input to polyroots must not be the zero polynomial")

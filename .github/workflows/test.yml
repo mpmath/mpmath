@@ -67,7 +67,7 @@ jobs:
     - run: pip install --upgrade setuptools pip
     - name: Install dependencies
       run: |
-        pip install --upgrade .[ci]
+        pip install --prefer-binary --upgrade .[ci]
     - run: pip uninstall -y gmpy2
       if: matrix.nogmpy
     - run: pip uninstall -y gmpy2 python-gmp

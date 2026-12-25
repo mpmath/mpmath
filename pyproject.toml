@@ -25,6 +25,7 @@ classifiers = ['Topic :: Scientific/Engineering :: Mathematics',
 dynamic = ['version']
 requires-python = '>=3.10'
 readme = 'README.rst'
+dependencies = ['typing-extensions>=4.16; python_version<"3.15"']
 
 [project.urls]
 Homepage = 'https://mpmath.org/'
