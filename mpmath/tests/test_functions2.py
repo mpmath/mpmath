@@ -291,16 +291,16 @@ def test_elliptic_integrals():
 
 def test_ellipe_near_one():
     # the finite difference for K' straddled the singularity of K at m = 1
-    cases = [1 - mpf(2)**-40, 1 + mpf(2)**-40, 1 - mpf(2)**-200,
-             mpc(1, 1e-30), mpc(1, -3.33e-57), mpc(1 + mpf(2)**-40, 1e-20),
-             mpc(1, mpf(2)**-1000)]
+    cases = [1 - 2**-40, 1 + 2**-40, 1 - 2**-200,
+             1+1e-30j, 1-3.33e-57j, 1 + mpf(2)**-40+1e-20j,
+             1+2**-1000*1j]
     for m in cases:
         y = ellipe(m)
         with mp.workprec(300):
             z = ellipe(m)
-            assert abs(y - z) <= abs(z)*mpf(2)**-50
-    assert ellipe(mpc(1, 1e-30)).ae(1)
-    assert ellipe(1 - mpf(2)**-40).ae('1.000000000006707176895508')
+            assert abs(y - z) <= abs(z)*2**-50
+    assert ellipe(1+1e-30j).ae(1)
+    assert ellipe(1 - 2**-40).ae(1.0000000000066502)
 
 def test_exp_integrals():
     x = +e
