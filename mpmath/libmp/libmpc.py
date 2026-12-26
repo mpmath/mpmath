@@ -225,19 +225,33 @@ def complex_int_pow(a, b, n):
         n //= 2
     return wre, wim
 
+def _mpc_mag(z):
+    # an upper bound for log2(|z|), at least 0
+    return max([x[2]+x[3] for x in z if x[1]] + [0])
+
+def _mpc_log_mag(z):
+    # an upper bound for log2(|log(z)|), as |log(z)| <= |log(|z|)| + pi
+    m = max([x[2]+x[3] for x in z if x[1]] or [0])
+    return (abs(m)+1).bit_length() + 2
+
 def mpc_pow(z, w, prec, rnd=round_down):
     if w[1] == fzero:
         return mpc_pow_mpf(z, w[0], prec, rnd)
-    return mpc_exp(mpc_mul(mpc_ln(z, prec+10), w, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by w, so add the bits of w*log(z)
+    wp = prec + 10 + _mpc_mag(w) + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul(mpc_ln(z, wp), w, wp), prec, rnd)
 
 def mpc_pow_mpf(z, p, prec, rnd=round_down):
     psign, pman, pexp, pbc = p
     if pexp >= 0:
         return mpc_pow_int(z, (-1)**psign * (pman<<pexp), prec, rnd)
     if pexp == -1:
-        sqrtz = mpc_sqrt(z, prec+10)
+        # The error of sqrt(z) is multiplied by pman, so add its bits
+        sqrtz = mpc_sqrt(z, prec+10+pbc)
         return mpc_pow_int(sqrtz, (-1)**psign * pman, prec, rnd)
-    return mpc_exp(mpc_mul_mpf(mpc_ln(z, prec+10), p, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by p, so add the bits of p*log(z)
+    wp = prec + 10 + _mpc_mag((p,)) + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul_mpf(mpc_ln(z, wp), p, wp), prec, rnd)
 
 def mpc_pow_int(z, n, prec, rnd=round_down):
     a, b = z
@@ -277,7 +291,9 @@ def mpc_pow_int(z, n, prec, rnd=round_down):
         re = from_man_exp(re, int(n*aexp), prec, rnd)
         im = from_man_exp(im, int(n*bexp), prec, rnd)
         return re, im
-    return mpc_exp(mpc_mul_int(mpc_ln(z, prec+10), n, prec+10), prec, rnd)
+    # The error of log(z) is multiplied by n, so add the bits of n*log(z)
+    wp = prec + 10 + n.bit_length() + _mpc_log_mag(z)
+    return mpc_exp(mpc_mul_int(mpc_ln(z, wp), n, wp), prec, rnd)
 
 def mpc_sqrt(z, prec, rnd=round_down):
     """Complex square root (principal branch).
