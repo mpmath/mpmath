@@ -296,7 +296,7 @@ def test_expint_huge_order():
     for n, z in cases:
         y = expint(n, z)
         with mp.workprec(400):
-            assert abs(y - expint(n, z)) <= abs(expint(n, z))*mpf(2)**-50
+            assert abs(y - expint(n, z)) <= abs(expint(n, z))*2**-50
 
 def test_exp_integrals():
     x = +e
