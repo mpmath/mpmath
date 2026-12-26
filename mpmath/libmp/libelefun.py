@@ -329,15 +329,20 @@ def mpf_pow(s, t, prec, rnd=round_down):
                     reciprocal_rnd[rnd]), prec, rnd)
             return mpf_sqrt(s, prec, rnd)
         else:
+            # The error of sqrt(s) is multiplied by tman, so add its bits
+            wp = prec + 10 + tbc
             if tsign:
-                return mpf_pow_int(mpf_sqrt(s, prec+10,
+                return mpf_pow_int(mpf_sqrt(s, wp,
                     reciprocal_rnd[rnd]), -tman, prec, rnd)
-            return mpf_pow_int(mpf_sqrt(s, prec+10, rnd), tman, prec, rnd)
+            return mpf_pow_int(mpf_sqrt(s, wp, rnd), tman, prec, rnd)
     if s == fone:
         return fone
     # General formula: s**t = exp(t*log(s))
     # TODO: handle rnd direction of the logarithm carefully
-    c = mpf_ln(s, prec+10, rnd)
+    # The error of log(s) is multiplied by t, so add the bits of t*log(s):
+    # |t| < 2**(texp+tbc) and |log(s)| < 2**bitlen(sexp+sbc)
+    wp = prec + 10 + max(0, texp + tbc + abs(sexp + sbc).bit_length())
+    c = mpf_ln(s, wp, rnd)
     return mpf_exp(mpf_mul(t, c), prec, rnd)
 
 def int_pow_fixed(y, n, prec):

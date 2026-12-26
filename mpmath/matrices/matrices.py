@@ -468,7 +468,7 @@ class _matrix:
                     raise IndexError('Row index out of bounds')
             else:
                 # Single row
-                if key[0] >= self._rows:
+                if key[0] >= self._rows or key[0] < -self._rows:
                     raise IndexError('Row index out of bounds')
                 rows = [key[0]]
 
@@ -487,7 +487,7 @@ class _matrix:
 
             else:
                 # Single column
-                if key[1] >= self._cols:
+                if key[1] >= self._cols or key[1] < -self._cols:
                     raise IndexError('Column index out of bounds')
                 columns = [key[1]]
 
@@ -558,6 +558,8 @@ class _matrix:
                     raise IndexError('Row index out of bounds')
             else:
                 # Single row
+                if key[0] >= self._rows or key[0] < -self._rows:
+                    raise IndexError('Row index out of bounds')
                 rows = [key[0]]
 
                 if(key[0] < 0 and key[0] >= - self._rows):
@@ -573,6 +575,8 @@ class _matrix:
                     raise IndexError('Column index out of bounds')
             else:
                 # Single column
+                if key[1] >= self._cols or key[1] < -self._cols:
+                    raise IndexError('Column index out of bounds')
                 columns = [key[1]]
 
                 if(key[1] < 0 and key[1] >= - self._cols):

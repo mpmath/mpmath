@@ -25,19 +25,18 @@ from .libelefun import (constant_memo, cos_sin_fixed, def_mpf_constant,
                         sqrtpi_fixed)
 from .libintmath import ifac, ifac2, isqrt_fast, list_primes, lshift, moebius
 from .libmpc import (mpc_abs, mpc_add, mpc_add_mpf, mpc_cos_pi, mpc_div,
-                     mpc_div_mpf, mpc_exp, mpc_half, mpc_is_inf,
-                     mpc_is_infnan, mpc_ln, mpc_mpf_div, mpc_mul,
-                     mpc_mul_int, mpc_mul_mpf, mpc_neg, mpc_one,
-                     mpc_pos, mpc_pow, mpc_pow_int, mpc_reciprocal, mpc_shift,
-                     mpc_sin_pi, mpc_square, mpc_sub, mpc_sub_mpf, mpc_two,
-                     mpc_zero)
+                     mpc_div_mpf, mpc_exp, mpc_half, mpc_is_inf, mpc_is_infnan,
+                     mpc_ln, mpc_mpf_div, mpc_mul, mpc_mul_int, mpc_mul_mpf,
+                     mpc_neg, mpc_one, mpc_pos, mpc_pow, mpc_pow_int,
+                     mpc_reciprocal, mpc_shift, mpc_sin_pi, mpc_square,
+                     mpc_sub, mpc_sub_mpf, mpc_two, mpc_zero)
 from .libmpf import (ComplexResult, fhalf, finf, fnan, fninf, fone, from_int,
                      from_man_exp, from_rational, ftwo, fzero, mpf_abs,
-                     mpf_add, mpf_div, mpf_floor, mpf_gt, mpf_le, mpf_lt,
-                     mpf_mul, mpf_mul_int, mpf_neg, mpf_perturb, mpf_pos,
-                     mpf_pow_int, mpf_rdiv_int, mpf_shift, mpf_sign, mpf_sub,
-                     negative_rnd, round_down, round_nearest, to_fixed,
-                     to_float, to_int)
+                     mpf_add, mpf_ceil, mpf_div, mpf_floor, mpf_gt, mpf_le,
+                     mpf_lt, mpf_mul, mpf_mul_int, mpf_neg, mpf_perturb,
+                     mpf_pos, mpf_pow_int, mpf_rdiv_int, mpf_shift, mpf_sign,
+                     mpf_sub, negative_rnd, round_down, round_nearest,
+                     to_fixed, to_float, to_int)
 
 
 local = threading.local()
@@ -1331,6 +1330,13 @@ def mpc_zetasum(s, a, n, derivatives, reflect, prec):
     # parse s
     sre, sim = s
     critical_line = (sre == fhalf)
+
+    if a >= 1 and mpf_gt(sre, fzero):
+        # mpc_zetasum adds the terms in fixed point with resolution
+        # 2**-prec.  For a >= 1 and Re(s) > 0 the terms are bounded by
+        # a**-Re(s), so add the bits needed to keep the relative accuracy.
+        wp += int(to_int(mpf_ceil(mpf_mul_int(sre, a.bit_length(), prec))))
+
     sre = to_fixed(sre, wp)
     sim = to_fixed(sim, wp)
 
