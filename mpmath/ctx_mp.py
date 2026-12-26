@@ -63,9 +63,9 @@ def _parse_complex(text):
     """Split a complex number string into its real and imaginary parts, in one pass.
 
     Returns ``(re, im)`` as the strings the conversion uses, either may be None;
-    None when the string is not a complex number. Reading the imaginary part
-    from the end keeps a malformed digit run from making the parser try every
-    split point (it used to backtrack quadratically on inputs like ``'1'*8000 + 'x'``).
+    None when the string is not a complex number. The imaginary part is read
+    from the end, so a malformed digit run is rejected without trying every
+    split point.
     """
     if text.startswith('('):
         text = text[1:]
