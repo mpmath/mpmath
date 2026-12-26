@@ -1091,10 +1091,17 @@ def mpf_ellipe(x, prec, rnd=round_down):
     mag = exp+bc
     if mag < -wp:
         return mpf_shift(mpf_pi(prec, rnd), -1)
+    # K has a logarithmic singularity at x = 1, so the step of the finite
+    # difference for K' must be small compared to |1-x|, and K grows like
+    # log(1/|1-x|), which costs a few more bits.
+    dist = mpf_sub(fone, x, 10)
+    dist = dist[2] + dist[3]
+    wp += max(0, -dist).bit_length()
     # Compute a finite difference for K'
-    p = max(mag, 0) - wp
+    p = min(max(mag, 0), dist) - wp
     h = mpf_shift(fone, p)
     K = mpf_ellipk(x, 2*wp)
+    # x - h is exact: rounding it would move it by more than h near x = 1
     Kh = mpf_ellipk(mpf_sub(x, h), 2*wp)
     Kdiff = mpf_shift(mpf_sub(K, Kh), -p)
     t = mpf_sub(fone, x)
@@ -1110,10 +1117,17 @@ def mpc_ellipe(z, prec, rnd=round_down):
             return mpf_ellipe(re, prec, rnd), fzero
     wp = prec + 15
     mag = mpc_abs(z, 1)
-    p = max(mag[2]+mag[3], 0) - wp
+    # K has a logarithmic singularity at z = 1, so the step of the finite
+    # difference for K' must be small compared to |1-z|, and K grows like
+    # log(1/|1-z|), which costs a few more bits.
+    dist = mpc_abs(mpc_sub(mpc_one, z, 10), 10)
+    dist = dist[2] + dist[3]
+    wp += max(0, -dist).bit_length()
+    p = min(max(mag[2]+mag[3], 0), dist) - wp
     h = mpf_shift(fone, p)
     K = mpc_ellipk(z, 2*wp)
-    Kh = mpc_ellipk(mpc_add_mpf(z, h, 2*wp), 2*wp)
+    # z + h is exact: rounding it would move it by more than h near z = 1
+    Kh = mpc_ellipk(mpc_add_mpf(z, h, 0), 2*wp)
     Kdiff = mpc_shift(mpc_sub(Kh, K, wp), -p)
     t = mpc_sub(mpc_one, z, wp)
     b = mpc_mul(Kdiff, mpc_shift(z,1), wp)
