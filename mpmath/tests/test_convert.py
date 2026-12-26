@@ -256,6 +256,20 @@ def test_mpmathify():
     for s in ['', '-', '(1', 'e5', '()']:
         pytest.raises(TypeError, lambda: mpmathify(s))
 
+def test_issue1285():
+    # Long malformed digit runs used to backtrack quadratically in the complex
+    # parser: each one has to fail, and quickly.
+    for tail in ('x', '-xj', '-e-ej', '--j'):
+        with pytest.raises(TypeError):
+            mpmathify('1' * 4000 + tail)
+    # A valid complex number of the same size still parses.
+    assert mpmathify('1' * 4000 + '-2j') == mpc(mpf('1' * 4000), -2)
+    # A fraction needs digits on both sides of the slash.
+    for bad in ('/2j', '+/2j', '1/2/j'):
+        with pytest.raises(TypeError):
+            mpmathify(bad)
+
+
 def test_issue548():
     try:
         # This expression is invalid, but may trigger the ReDOS vulnerability
