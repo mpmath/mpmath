@@ -300,7 +300,7 @@ def test_ellipe_near_one():
             z = ellipe(m)
             assert abs(y - z) <= abs(z)*2**-50
     assert ellipe(1+1e-30j).ae(1)
-    assert ellipe(1 - 2**-40).ae(1.0000000000066502)
+    assert ellipe(1 - 2**-40).ae(1.000000000006707)
 
 def test_exp_integrals():
     x = +e
