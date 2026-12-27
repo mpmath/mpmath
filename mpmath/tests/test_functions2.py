@@ -96,6 +96,16 @@ def test_bessel():
     assert besselk(0,j).ae(-0.13863371520405399968-1.20196971531720649914j)
     assert (besselk(3, 10**10) * mpf(10)**4342944824).ae(1.1628981033356187851)
     assert besselk(1,inf) == 0
+    # Derivatives: K_n'(z) = -(K_{n-1}(z) + K_{n+1}(z))/2, and similarly
+    # for higher orders (issue #734).
+    assert besselk(1, 1, derivative=1).ae(-1.0229316684379429)
+    assert besselk(0, 1, derivative=1).ae(-besselk(1, 1))
+    assert besselk(2, 3, derivative=2).ae(0.11590290782896812)
+    assert besselk(0.5, 2, derivative=3).ae(-0.3054665129811565)
+    assert besselk(1, 1+1j, derivative=1).ae(
+        0.13737785719220669 + 0.5994213489477951j)
+    assert besselk(0, 0, derivative=1) == -inf
+    assert besselk(0, 0, derivative=2) == inf
 
     # Reference values for spherical_in(n, z) and spherical_kn(n, z) were
     # computed with Wolfram Engine 15:

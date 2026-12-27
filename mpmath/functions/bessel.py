@@ -182,7 +182,21 @@ def besselk(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
     if derivative:
-        raise NotImplementedError
+        d = ctx.convert(derivative)
+        if not (ctx.isint(d) and d >= 0):
+            raise NotImplementedError(
+                "besselk() only supports nonnegative integer derivatives")
+        d = int(d)
+        # K_n'(z) = -(K_{n-1}(z) + K_{n+1}(z))/2; iterating gives
+        # K_n^(d)(z) = (-1)^d/2^d * sum_k binomial(d, k) K_{n-d+2k}(z).
+        orig = ctx.prec
+        try:
+            ctx.prec += 15
+            v = ctx.fsum(ctx.binomial(d, k) * ctx.besselk(2*k+n-d, z, **kwargs)
+                         for k in range(d+1))
+        finally:
+            ctx.prec = orig
+        return (-1)**d * v * ctx.mpf(2)**(-d)
     if not z:
         return ctx.inf
     M = ctx.mag(z)
