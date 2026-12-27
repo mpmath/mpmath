@@ -337,13 +337,17 @@ class LinearAlgebraMethods:
         """
         U, S, V = ctx.svd(A)
 
-        if not rtol:
-            rtol = max(A.rows, A.cols) * S[0] * ctx.eps
-        assert rtol > 0
+        if rtol is None:
+            rtol = max(A.rows, A.cols) * ctx.eps
+        assert rtol >= 0
 
+        if S[0] == 0:
+            return ctx.zeros(A.cols, A.rows)
+
+        cutoff = rtol * S[0]
         Splus = ctx.zeros(V.cols, U.cols)
         for ind, val in enumerate(S):
-            if val > rtol * max(S):
+            if val > cutoff:
                 Splus[ind, ind] = 1/val
 
         v_conj_T = V.apply(lambda x: ctx.conj(x)).T

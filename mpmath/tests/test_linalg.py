@@ -127,6 +127,29 @@ def test_pinv():
     # Check with non-default tolerance.
     assert mnorm(pinv(A, rtol=1e-20) - Aplus, 1) < 1.e-14
 
+def test_issue_1305():
+    # Scaled well-conditioned matrices must not square S[0] in cutoff
+    scale = mpf('1e20')
+    A = scale * eye(2)
+    assert mnorm(pinv(A) - (1 / scale) * eye(2), 1) < mpf('1e-34')
+
+    B = matrix([[mpf('1e10'), 0], [0, 1]])
+    Bplus = matrix([[mpf('1e-10'), 0], [0, 1]])
+    assert mnorm(pinv(B) - Bplus, 1) < mpf('1e-14')
+
+    # Explicit rtol=0 must be respected rather than replaced by default
+    C = matrix([[1, 0], [0, mpf('1e-20')]])
+    assert mnorm(pinv(C) - matrix([[1, 0], [0, 0]]), 1) < mpf('1e-14')
+    assert mnorm(pinv(C, rtol=0) - matrix([[1, 0], [0, mpf('1e20')]]), 1) < mpf('1e5')
+
+    # Zero matrices return zero matrix of transposed shape
+    assert pinv(zeros(2, 2)) == zeros(2, 2)
+    assert pinv(zeros(3, 2)) == zeros(2, 3)
+    assert pinv(zeros(2, 3)) == zeros(3, 2)
+    assert pinv(matrix([[0j, 0j], [0j, 0j]])) == zeros(2, 2)
+
+    pytest.raises(AssertionError, lambda: pinv(zeros(2, 2), rtol=-1))
+
 def test_householder():
     A, b = A8, b8
     H, p, x, r = householder(extend(A, b))
