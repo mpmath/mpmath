@@ -67,10 +67,10 @@ def _parse_complex(text):
     from the end, so a malformed digit run is rejected without trying every
     split point.
     """
-    if text.startswith('('):
-        text = text[1:]
-    if text.endswith(')'):
-        text = text[:-1]
+    if text.startswith('(') or text.endswith(')'):
+        if not (text.startswith('(') and text.endswith(')')):
+            return None
+        text = text[1:-1]
     if not text:
         return None
     im = None
@@ -680,7 +680,8 @@ class MPContext(BaseMPContext, StandardBaseContext):
 
     def _convert_fallback(ctx, x, strings):
         if strings and isinstance(x, str):
-            parts = _parse_complex(x.replace(' ', ''))
+            text = x.replace(' ', '')
+            parts = _parse_complex(text)
             if parts is not None:
                 re, im = parts
                 if not re:
@@ -689,6 +690,8 @@ class MPContext(BaseMPContext, StandardBaseContext):
                 if im in ('', '+', '-'):
                     im += '1'
                 return ctx.mpc(ctx.convert(re), ctx.convert(im))
+            if any(c in text for c in 'jJiI'):
+                raise ValueError('invalid complex number: ' + repr(x))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
             if a == b:

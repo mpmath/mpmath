@@ -275,17 +275,20 @@ def test_mpmathify():
     assert mpmathify('(+j)') == mpc(0, 1)
     assert mpmathify('.5j') == mpc(0, 0.5)
     assert mpmathify('1.j') == mpc(0, 1)
-    # a closing parenthesis without an opening one is accepted, as before
-    assert mpmathify('2j)') == mpc(0, 2)
-    assert mpmathify('1j)') == mpc(0, 1)
+    # unbalanced parentheses are a bug in the old parser, not accepted syntax
+    for s in ['2j)', '1j)', '(2j', '(1+j', '1+2j)']:
+        pytest.raises(ValueError, lambda: mpmathify(s))
     for s in ['/2j', '+/2j', '1/2/j']:
-        pytest.raises(TypeError, lambda: mpmathify(s))
+        pytest.raises(ValueError, lambda: mpmathify(s))
 
 def test_issue_1285():
     # long malformed digit runs used to backtrack quadratically in the complex
-    # parser: each one has to fail
-    for tail in ('x', '-xj', '-e-ej', '--j'):
-        with pytest.raises(TypeError):
+    # parser: each one has to fail, ValueError for complex-looking input and
+    # TypeError otherwise
+    with pytest.raises(TypeError):
+        mpmathify('1' * 4000 + 'x')
+    for tail in ('-xj', '-e-ej', '--j'):
+        with pytest.raises(ValueError):
             mpmathify('1' * 4000 + tail)
 
 
