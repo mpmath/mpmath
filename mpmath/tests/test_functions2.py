@@ -289,6 +289,15 @@ def test_elliptic_integrals():
     assert v.real.ae('0.4632848917264710404078033487934663562998345622611263332')
     assert v.imag.ae('1.0637961621753130852473300451583414489944099504180510966')
 
+def test_expint_huge_order():
+    # n-1 and 1-n were rounded, which changes an order beyond 2**prec
+    cases = [(-7.33397698935e+22, 5.85081533696e+13), (-1e20, 1e10),
+             (-1e30, 2), (1e20 + 2**14, 3)]
+    for n, z in cases:
+        y = expint(n, z)
+        with mp.workprec(400):
+            assert abs(y - expint(n, z)) <= abs(expint(n, z))*2**-50
+
 def test_erf_huge_argument():
     # z**2 was rounded to 4*prec+20 bits before going into exp()
     cases = [(erf, 0.5+1e100j), (erf, 1+7.25e55j),
