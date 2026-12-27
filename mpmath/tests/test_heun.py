@@ -21,7 +21,7 @@ value at every precision.
 
 import pytest
 
-from mpmath import fp, heung, mp, mpc, mpf, sqrt
+from mpmath import fp, heung, inf, mp, mpc, mpf, nan, sqrt
 
 # Sage script for the HL_*, SECOND_* and LARGE_DELTA_VALUE values. Run it with
 # Sage, making sure ore_algebra's src directory is in PYTHONPATH.
@@ -294,9 +294,9 @@ def test_mobius_identity(args, dps):
     (2, 1, 1, 1, 1, 1, 7),
     (-2, 1, 1, 1, 1, 1, -2),
     (-2, 1, 1, 1, 1, 1, -3),
-    (2, 1, 1, 1, 1, 1, float('inf')),
-    (2, float('nan'), 1, 1, 1, 1, 0.5),
-    (2, 1, 1, 1, 1, float('inf'), 0.5),
+    (2, 1, 1, 1, 1, 1, inf),
+    (2, nan, 1, 1, 1, 1, 0.5),
+    (2, 1, 1, 1, 1, inf, 0.5),
 ])
 @pytest.mark.parametrize('ctx', [mp, fp])
 def test_domain_errors(ctx, args):
