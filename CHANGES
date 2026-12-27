@@ -41,6 +41,8 @@ Compatibility:
 
 Bug fixes:
 
+* Fix mpi_atan2() inverted intervals for lower-half boxes touching
+  the negative real axis, see #1307
 * Fix test_hexadecimal_with_libc_bulk(), see #1049 (Doug Torrance)
 * Keep available deprecated aliases for mpc/mpf_log() (Sergey B Kirpichev)
 * Use version_file option of setuptools-scm to keep version info, see #1048

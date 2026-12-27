@@ -488,6 +488,65 @@ def test_interval_atan2_real_line():
     r = iv.arg(iv.mpf([-1, 0]))
     assert r.a == 0 and r.b == iv.pi.b
 
+def test_issue_1307():
+    # Lower-half boxes that touch the negative real axis cross the branch cut.
+    origin_cover = iv.arg(iv.mpc([-2, 2], [-3, 3]))
+    boxes = (
+        (iv.mpf([-1, 0]), iv.mpf([-2, -1])),
+        (iv.mpf([-1, 0]), iv.mpf([-1, 1])),
+        (iv.mpf([-1, 0]), iv.mpf([-2, 0])),
+        (iv.mpf(['-1e-20', 0]), iv.mpf([-2, -1])),
+    )
+    samples = (
+        (-1, -1),
+        (-1, -2),
+        (0, -1),
+        (0, -2),
+        (mp.mpf('-1e-20'), -1),
+        (-1, 0),
+        (-1, 1),
+    )
+    for y, x in boxes:
+        r = iv.atan2(y, x)
+        z = iv.mpc(x, y)
+        arg = iv.arg(z)
+        lg = iv.log(z)
+        assert r.a <= r.b
+        assert arg.a <= arg.b
+        assert lg.imag.a <= lg.imag.b
+        assert lg.real.a <= lg.real.b
+        assert r.a.ae(origin_cover.a)
+        assert r.b.ae(origin_cover.b)
+        assert arg.a.ae(origin_cover.a)
+        assert arg.b.ae(origin_cover.b)
+        assert lg.imag.a.ae(arg.a)
+        assert lg.imag.b.ae(arg.b)
+        for ys, xs in samples:
+            if y.a <= ys <= y.b and x.a <= xs <= x.b:
+                with mp.workdps(50):
+                    t = mp.atan2(ys, xs)
+                assert r.a <= t <= r.b
+                assert arg.a <= t <= arg.b
+                assert lg.imag.a <= t <= lg.imag.b
+
+    # Neighboring ordered cases stay unchanged.
+    strict_lower = iv.atan2(iv.mpf([-1, -0.5]), iv.mpf([-2, -1]))
+    assert strict_lower.a <= strict_lower.b
+    assert strict_lower.a.ae(mp.atan2(-0.5, -2))
+    assert strict_lower.b.ae(mp.atan2(-1, -1))
+    upper_touch = iv.atan2(iv.mpf([0, 1]), iv.mpf([-2, -1]))
+    assert upper_touch.a <= upper_touch.b
+    assert upper_touch.a.ae(mp.atan2(1, -1))
+    assert upper_touch.b.ae(mp.pi)
+    lower_touch_pos = iv.atan2(iv.mpf([-1, 0]), iv.mpf([1, 2]))
+    assert lower_touch_pos.a <= lower_touch_pos.b
+    assert lower_touch_pos.a.ae(mp.atan2(-1, 1))
+    assert lower_touch_pos.b == 0
+    right_half = iv.atan2(iv.mpf([-1, 1]), iv.mpf([1, 2]))
+    assert right_half.a <= right_half.b
+    assert right_half.a.ae(mp.atan2(-1, 1))
+    assert right_half.b.ae(mp.atan2(1, 1))
+
 def test_interval_loggamma_encloses():
     # loggamma() must honour directed rounding for 0 < x < 0.5 and
     # for x close to the pole at 0.
