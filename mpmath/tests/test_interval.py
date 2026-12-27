@@ -488,6 +488,43 @@ def test_interval_atan2_real_line():
     r = iv.arg(iv.mpf([-1, 0]))
     assert r.a == 0 and r.b == iv.pi.b
 
+def test_issue_1307():
+    # Lower-half-plane intervals touching the negative real branch cut
+    # must not return an inverted interval (a > b).
+    for x in (iv.mpf([-2, -1]), iv.mpf([-2, 0]), iv.mpf([-2, 1])):
+        r = iv.atan2(iv.mpf([-1, 0]), x)
+        assert r.a <= r.b
+        assert r.a == -iv.pi.b and r.b == iv.pi.b
+
+    z = iv.mpc([-2, -1], [-1, 0])
+    arg_z = iv.arg(z)
+    assert arg_z.a <= arg_z.b
+    assert arg_z.a == -iv.pi.b and arg_z.b == iv.pi.b
+
+    lg = iv.log(z)
+    assert lg.imag.a <= lg.imag.b
+    assert lg.imag.a == -iv.pi.b and lg.imag.b == iv.pi.b
+    for re_val, im_val in ((-2, -1), (-1, -1), (-1.5, -1e-10), (-1.5, 0)):
+        with mp.workdps(50):
+            exact = mp.log(mp.mpc(re_val, im_val))
+        assert lg.real.a <= exact.real <= lg.real.b
+        assert lg.imag.a <= exact.imag <= lg.imag.b
+
+    # Strictly below the negative real axis remains in the lower half-plane
+    r_lo = iv.atan2(iv.mpf([-2, -1]), iv.mpf([-2, -1]))
+    assert r_lo.a <= r_lo.b < 0
+    for y_val in (-2, -1):
+        for x_val in (-2, -1):
+            with mp.workdps(50):
+                t = mp.atan2(y_val, x_val)
+            assert r_lo.a <= t <= r_lo.b
+
+    # Upper and right half-planes touching the real axis remain valid
+    r_up = iv.atan2(iv.mpf([0, 1]), iv.mpf([-2, -1]))
+    assert 0 < r_up.a <= r_up.b == iv.pi.b
+    r_rt = iv.atan2(iv.mpf([-1, 0]), iv.mpf([1, 2]))
+    assert r_rt.a <= r_rt.b == 0
+
 def test_interval_loggamma_encloses():
     # loggamma() must honour directed rounding for 0 < x < 0.5 and
     # for x close to the pole at 0.
