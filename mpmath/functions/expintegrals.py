@@ -61,7 +61,9 @@ def erfc(ctx, z):
 
 @defun
 def square_exp_arg(ctx, z, mult=1, reciprocal=False):
-    prec = ctx.prec*4+20
+    # the square goes into exp(), whose relative error is the absolute error
+    # of its argument, so it needs about 2*mag(z) bits more than the result
+    prec = ctx.prec*4+20 + max(0, 2*abs(ctx.mag(z)) - 3*ctx.prec)
     if reciprocal:
         z2 = ctx.fmul(z, z, prec=prec)
         z2 = ctx.fdiv(ctx.one, z2, prec=prec)

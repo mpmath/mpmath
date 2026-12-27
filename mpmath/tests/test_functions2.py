@@ -298,6 +298,16 @@ def test_expint_huge_order():
         with mp.workprec(400):
             assert abs(y - expint(n, z)) <= abs(expint(n, z))*2**-50
 
+def test_erf_huge_argument():
+    # z**2 was rounded to 4*prec+20 bits before going into exp()
+    cases = [(erf, 0.5+1e100j), (erf, 1+7.25e55j),
+             (erfc, 1e50+3j), (erfi, 1e80+1j),
+             (erfi, -5.7e48-33601.8j)]
+    for f, z in cases:
+        y = f(z)
+        with mp.workprec(600):
+            assert abs(y - f(z)) <= abs(f(z))*2**-50
+
 def test_ellipe_near_one():
     # the finite difference for K' straddled the singularity of K at m = 1
     cases = [1 - 2**-40, 1 + 2**-40, 1 - 2**-200,
