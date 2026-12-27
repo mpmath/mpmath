@@ -275,7 +275,6 @@ def test_mpmathify():
     assert mpmathify('(+j)') == mpc(0, 1)
     assert mpmathify('.5j') == mpc(0, 0.5)
     assert mpmathify('1.j') == mpc(0, 1)
-    # unbalanced parentheses are a bug in the old parser, not accepted syntax
     for s in ['2j)', '1j)', '(2j', '(1+j', '1+2j)']:
         pytest.raises(ValueError, lambda: mpmathify(s))
     for s in ['/2j', '+/2j', '1/2/j']:
