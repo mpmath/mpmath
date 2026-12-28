@@ -66,10 +66,7 @@ def _parse_complex(text):
     number = rest[start:]
     if not _number.match(number):
         return
-    real = text[:start]
-    if real and not _number.match(real):
-        return
-    return real or None, number + suffix
+    return text[:start] or None, number + suffix
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
@@ -648,14 +645,16 @@ class MPContext(BaseMPContext, StandardBaseContext):
             parts = _parse_complex(text)
             if parts is not None:
                 re, im = parts
-                if not re:
-                    re = 0
                 im = im.rstrip('jiJI*')
                 if im in ('', '+', '-'):
                     im += '1'
-                return ctx.mpc(ctx.convert(re), ctx.convert(im))
-            if any(c in text for c in 'jJiI'):
-                raise ValueError('invalid complex number: ' + repr(x))
+                try:
+                    re = ctx.mpf(re) if re else ctx.zero
+                    im = ctx.mpf(im)
+                except ValueError:
+                    raise ValueError('invalid complex number: ' + repr(x)) from None
+                return ctx.mpc(re, im)
+            raise ValueError('cannot create mpf from ' + repr(x))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
             if a == b:

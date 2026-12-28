@@ -254,7 +254,7 @@ def test_mpmathify():
     assert mpmathify('1-j') == mpc(1, -1)
     assert mpmathify('(1+j)') == mpc(1, 1)
     for s in ['', '-', '(1', 'e5', '()']:
-        pytest.raises(TypeError, lambda: mpmathify(s))
+        pytest.raises(ValueError, lambda: mpmathify(s))
     assert mpmathify('1E2J') == mpc(0, 100)
     assert mpmathify('(1E2+3E-1J)') == mpc(100, 0.3)
     assert mpmathify('(1+2j)') == mpc(1, 2)
@@ -282,9 +282,8 @@ def test_mpmathify():
 
 def test_issue_1285():
     # long malformed digit runs used to backtrack quadratically in the complex
-    # parser: each one has to fail, ValueError for complex-looking input and
-    # TypeError otherwise
-    with pytest.raises(TypeError):
+    # parser: each one has to fail with ValueError
+    with pytest.raises(ValueError):
         mpmathify('1' * 4000 + 'x')
     for tail in ('-xj', '-e-ej', '--j'):
         with pytest.raises(ValueError):
