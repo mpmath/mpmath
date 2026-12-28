@@ -1,11 +1,4 @@
-from .functions import defun
-
-CHECK_BITS = 20
-# Rounding errors add up over the steps of a path, so the noise estimate
-# 2**-wp * scale is widened by this many bits. The estimate still does not
-# include error growth along the path.
-NOISE_BITS = 12
-INITIAL_GUARD_BITS = 30
+from .functions import defun, defun_static
 
 
 def _min_terms(a, q, alpha, beta, gamma, delta, epsilon):
@@ -133,16 +126,16 @@ def _on_ray(ctx, z, b):
     return pim == 0 and pr >= b2
 
 
-def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
+@defun
+def _heun_evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
     # Evaluates Hl(z) along the segment 0 -> z at the current ctx.prec (wp)
     # and returns (Hl(z), scale), where scale is the largest |Hl| or |h*Hl'|
     # of any series sum on the path. 2**-wp * scale estimates the absolute
     # rounding noise, without the growth of errors along the path. Returns
-    # None when a step can no longer be resolved at this precision, so that
-    # the caller retries with more bits. Raises NoConvergence when a series
-    # needs more than maxterms terms. The segment from 0 to z never crosses
-    # the cuts {t : t >= 1} and {t*a : t >= 1}, because the plane without
-    # them is star-shaped about 0.
+    # None when a step can no longer be resolved at this precision. Raises
+    # NoConvergence when a series needs more than maxterms terms. The segment
+    # from 0 to z never crosses the cuts {t : t >= 1} and {t*a : t >= 1},
+    # because the plane without them is star-shaped about 0.
     wp = ctx.prec
     eps = ctx.ldexp(ctx.one, -wp)
     epsilon = 1 + alpha + beta - gamma - delta
@@ -172,6 +165,65 @@ def _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
         H = S0
         Hp = S1/h
     return H, scale
+
+
+@defun
+def _heun_check_cuts(ctx, z, a):
+    if _on_ray(ctx, z, ctx.one):
+        raise ValueError("heung: z lies on the cut [1, inf)")
+    if _on_ray(ctx, z, a):
+        raise ValueError("heung: z lies on the cut {t*a : t >= 1}")
+
+
+# defun_static and not defun: defun would overwrite FPContext._heunsum when a
+# context is created.
+@defun_static
+def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, maxprec):
+    ctx._heun_check_cuts(z, a)
+    prec = ctx.prec
+    g = 30
+    checkbits = 20
+    # Rounding errors add up over the steps of a path, so the noise estimate
+    # 2**-wp2 * s2, with s2 the scale returned by _heun_evaluate, is widened
+    # by this many bits. The estimate still does not include error growth
+    # along the path.
+    noisebits = 12
+    while True:
+        wp1 = prec + g
+        wp2 = wp1 + checkbits
+        if wp2 > maxprec:
+            raise ctx.NoConvergence("heung: working precision above "
+                                    f"maxprec={maxprec} needed")
+        with ctx.workprec(wp1):
+            r1 = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta, z,
+                                    maxterms)
+        r2 = None
+        if r1 is not None:
+            with ctx.workprec(wp2):
+                r2 = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta,
+                                        z, maxterms)
+        if r2 is not None:
+            (v1, _), (v2, s2) = r1, r2
+            # Both values come from the same path at different
+            # precisions, so agreement means the guard bits sufficed.
+            if ctx.almosteq(v1, v2, rel_eps=ctx.ldexp(ctx.one, -(prec+2)),
+                            abs_eps=0):
+                break
+            # At a zero of Hl only rounding noise remains, and two noisy
+            # values rarely agree. Return 0 only when v2 is within the
+            # noise estimate and the estimate is below 2**-(2*prec + 40),
+            # far below the scale H(0) = 1. A higher estimate cannot tell
+            # a zero from too few guard bits or from a small true value,
+            # so the guard bits keep doubling. The estimate misses error
+            # growth along the path, so for an exact zero reached near a
+            # singular point it may never get small enough, and the loop
+            # ends in NoConvergence.
+            noise = s2*ctx.ldexp(ctx.one, noisebits - wp2)
+            if abs(v2) <= noise <= ctx.ldexp(ctx.one, -(2*prec + 40)):
+                v2 = ctx.zero
+                break
+        g *= 2
+    return +v2
 
 
 @defun
@@ -311,18 +363,6 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     if ctx.isnpint(gamma):
         raise ValueError("heung: gamma must not be a nonpositive integer")
 
-    if ctx._fixed_precision:
-        # Products of doubles round, so the test runs in mp, where the
-        # conversion of a double and the exact operations lose nothing.
-        ectx = ctx._mp
-        ez, ea = ectx.convert(z), ectx.convert(a)
-    else:
-        ectx, ez, ea = ctx, z, a
-    if _on_ray(ectx, ez, ectx.one):
-        raise ValueError("heung: z lies on the cut [1, inf)")
-    if _on_ray(ectx, ez, ea):
-        raise ValueError("heung: z lies on the cut {t*a : t >= 1}")
-
     # Computation stays real when every argument is real. The result type is
     # mpc whenever any argument is an mpc, even with zero imaginary part.
     cplx = any(isinstance(x, ctx.mpc) for x in args)
@@ -331,54 +371,10 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     if not z:
         return ctx.mpc(1) if cplx else ctx.one
 
-    prec = ctx.prec
     if maxprec is None:
-        maxprec = ctx._default_hyper_maxprec(prec)
+        maxprec = ctx._default_hyper_maxprec(ctx.prec)
     if maxterms is None:
         maxterms = 2*maxprec + 1000
-    if ctx._fixed_precision:
-        # The precision cannot adapt, so the path is evaluated once and the
-        # value is returned unchecked. Overflow and division errors of the
-        # float arithmetic propagate, as in fp.hypsum.
-        r = _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms)
-        if r is None:
-            raise ctx.NoConvergence("heung: a step cannot be resolved in "
-                                    "double precision, use the mp context")
-        return ctx.mpc(r[0]) if cplx else r[0]
-    g = INITIAL_GUARD_BITS
-    while True:
-        wp1 = prec + g
-        wp2 = wp1 + CHECK_BITS
-        if wp2 > maxprec:
-            raise ctx.NoConvergence("heung: working precision above "
-                                    f"maxprec={maxprec} needed")
-        with ctx.workprec(wp1):
-            r1 = _evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms)
-        r2 = None
-        if r1 is not None:
-            with ctx.workprec(wp2):
-                r2 = _evaluate(ctx, a, q, alpha, beta, gamma, delta, z,
-                               maxterms)
-        if r2 is not None:
-            (v1, _), (v2, s2) = r1, r2
-            # Both values come from the same path at different
-            # precisions, so agreement means the guard bits sufficed.
-            if ctx.almosteq(v1, v2, rel_eps=ctx.ldexp(ctx.one, -(prec+2)),
-                            abs_eps=0):
-                break
-            # At a zero of Hl only rounding noise remains, and two noisy
-            # values rarely agree. Return 0 only when v2 is within the
-            # noise estimate and the estimate is below 2**-(2*prec + 40),
-            # far below the scale H(0) = 1. A higher estimate cannot tell
-            # a zero from too few guard bits or from a small true value,
-            # so the guard bits keep doubling. The estimate misses error
-            # growth along the path, so for an exact zero reached near a
-            # singular point it may never get small enough, and the loop
-            # ends in NoConvergence.
-            noise = s2*ctx.ldexp(ctx.one, NOISE_BITS - wp2)
-            if abs(v2) <= noise <= ctx.ldexp(ctx.one, -(2*prec + 40)):
-                v2 = ctx.zero
-                break
-        g *= 2
-    result = +v2
-    return ctx.mpc(result) if cplx else result
+    v = ctx._heunsum(a, q, alpha, beta, gamma, delta, z, maxterms=maxterms,
+                     maxprec=maxprec)
+    return ctx.mpc(v) if cplx else v

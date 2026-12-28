@@ -245,6 +245,21 @@ class FPContext(StandardBaseContext):
             if k > maxterms:
                 raise ctx.NoConvergence
 
+    def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, **kwargs):
+        # Products of doubles round, so the check that z is not on a branch cut
+        # runs in the mp context, where converting a double and the exact
+        # products and sums lose nothing.
+        mp = ctx._mp
+        mp._heun_check_cuts(mp.convert(z), mp.convert(a))
+        # The precision of the fp context is fixed, so the sum is computed once
+        # and its accuracy is not checked. Overflow and division errors of the
+        # float arithmetic propagate, as in fp.hypsum.
+        r = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta, z, maxterms)
+        if r is None:
+            raise ctx.NoConvergence("heung: a step cannot be resolved in "
+                                    "double precision, use the mp context")
+        return r[0]
+
     atan2 = staticmethod(math.atan2)
 
     def psi(ctx, m, z):
