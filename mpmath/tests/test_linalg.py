@@ -148,7 +148,10 @@ def test_issue_1305():
     assert pinv(zeros(2, 3)) == zeros(3, 2)
     assert pinv(matrix([[0j, 0j], [0j, 0j]])) == zeros(2, 2)
 
-    pytest.raises(AssertionError, lambda: pinv(zeros(2, 2), rtol=-1))
+    # Underdetermined systems give the minimum norm solution
+    D = matrix([[1, 0, 0], [0, 2, 0]])
+    Dplus = matrix([[1, 0], [0, mpf('0.5')], [0, 0]])
+    assert mnorm(pinv(D) - Dplus, 1) < mpf('1e-14')
 
 def test_householder():
     A, b = A8, b8

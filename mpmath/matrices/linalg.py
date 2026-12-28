@@ -337,15 +337,14 @@ class LinearAlgebraMethods:
         """
         U, S, V = ctx.svd(A)
 
-        if rtol is None:
-            rtol = max(A.rows, A.cols) * ctx.eps
-        assert rtol >= 0
-
         if S[0] == 0:
             return ctx.zeros(A.cols, A.rows)
 
+        if rtol is None:
+            rtol = max(A.rows, A.cols) * ctx.eps
+
         cutoff = rtol * S[0]
-        Splus = ctx.zeros(V.cols, U.cols)
+        Splus = ctx.zeros(V.rows, U.cols)
         for ind, val in enumerate(S):
             if val > cutoff:
                 Splus[ind, ind] = 1/val
