@@ -21,6 +21,8 @@ for test in cases.splitlines():
 
 """
 
+import math
+
 import pytest
 
 from mpmath import fp
@@ -1831,3 +1833,25 @@ def test_issue_493():
     assert ae(fp.beta(1100, 1), 1/1100)
     assert ae(fp.binomial(5, 2), 10.0)
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
+
+def test_issue_1317():
+    # Subnormal inputs on the principal branch (k = 0)
+    assert fp.lambertw(1e-320, 0) == 1e-320
+    assert fp.lambertw(5e-324, 0) == 5e-324
+    assert fp.lambertw(-1e-320, 0) == -1e-320
+    assert fp.lambertw(1e-320j, 0) == 1e-320j
+    assert fp.lambertw(1e-320 + 1e-320j, 0) == 1e-320 + 1e-320j
+    # Subnormal inputs on non-principal branches (k != 0)
+    assert ae(fp.lambertw(1e-320, -1), -743.4385359374234 - 3.1458240797970927j)
+    assert ae(fp.lambertw(-1e-320, -1), -743.4385269728546)
+    assert type(fp.lambertw(-1e-320, -1)) is float
+    assert ae(fp.lambertw(5e-324, -1), -751.0615683230379 - 3.145781075435271j)
+    assert ae(fp.lambertw(-5e-324, -1), -751.061559539879)
+    assert ae(fp.lambertw(1e-320, 1), -743.4385359374234 + 3.1458240797970927j)
+    # Exact float64 branch point -1/e
+    bp = -math.exp(-1.0)
+    assert fp.lambertw(bp, 0) == -1.0
+    assert fp.lambertw(bp, -1) == -1.0
+    assert fp.lambertw(complex(bp, 0.0), 0) == -1.0 + 0j
+    assert type(fp.lambertw(complex(bp, 0.0), 0)) is complex
+    assert fp.lambertw(complex(bp, 0.0), -1) == -1.0 + 0j
