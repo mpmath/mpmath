@@ -636,7 +636,6 @@ class MPContext(BaseMPContext, StandardBaseContext):
             parts = _parse_complex(text)
             if parts:
                 re, im = parts
-                im = im.rstrip('jiJI*')
                 if im in ('', '+', '-'):
                     im += '1'
                 if not re:
