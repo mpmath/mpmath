@@ -23,7 +23,7 @@ import pytest
 
 from mpmath import fp, heung, inf, mp, mpc, mpf, nan, sqrt
 
-# Sage script for the HL_*, SECOND_* and LARGE_DELTA_VALUE values. Run it with
+# Sage script for the HL_*, SECOND_* and LARGE_D_VALUE values. Run it with
 # Sage, making sure ore_algebra's src directory is in PYTHONPATH.
 #
 #     from ore_algebra import DifferentialOperators
@@ -46,7 +46,7 @@ from mpmath import fp, heung, inf, mp, mpc, mpf, nan, sqrt
 #     print('SECOND_REAL_A_Z3', heun(2, 1/3, *p, (5+j)/4, S))
 #     print('HL_COMPLEX_A_Z3', heun(1/2 + j/3, 1/3 - j/6, *p, (5+j)/4, H))
 #     print('SECOND_COMPLEX_A_Z3', heun(1/2 + j/3, 1/3 - j/6, *p, (5+j)/4, S))
-#     print('LARGE_DELTA_VALUE',
+#     print('LARGE_D_VALUE',
 #           heun(2, 1/3, 1/2, 3/4, 2/3, 30, 3/2 + j/16, H))
 
 # heung(2, 1/3, 1/2, 3/4, 2/3, 4/5, 1/4)
@@ -64,16 +64,16 @@ SECOND_COMPLEX_A_Z3 = ('0.51235095261207196978037517983178209', '-2.042152441494
 
 # heung(2, 1/3, 1/2, 3/4, 2/3, 30, 3/2 + i/16): the enclosure midpoint to 60
 # significant digits. The enclosure radii are below 2e-75.
-LARGE_DELTA_VALUE = ('0.970717041493602805120284950820025474645044188837025885799404',
-      '0.0321915516851356476498338051749911643086247272700423636963543')
+LARGE_D_VALUE = ('0.970717041493602805120284950820025474645044188837025885799404',
+                 '0.0321915516851356476498338051749911643086247272700423636963543')
 
 
-def second_solution(a, q, alpha, beta, gamma, delta, z, **kwargs):
-    # DLMF 31.3.5 through heung with exponent 1 - gamma at the origin.
-    epsilon = 1 + alpha + beta - gamma - delta
-    s = 1 - gamma
-    return z**s * heung(a, q + s*(epsilon + a*delta), alpha + s, beta + s,
-                        2 - gamma, delta, z, **kwargs)
+def second_solution(a, q, A, B, G, D, z, **kwargs):
+    # DLMF 31.3.5 through heung with exponent 1 - G at the origin.
+    E = 1 + A + B - G - D
+    s = 1 - G
+    return z**s * heung(a, q + s*(E + a*D), A + s, B + s,
+                        2 - G, D, z, **kwargs)
 
 
 @pytest.mark.parametrize('dps', [15, 30])
@@ -110,7 +110,7 @@ def test_elementary_case(dps):
 
 @pytest.mark.parametrize('dps', [15, 50])
 def test_hypergeometric_reduction(dps):
-    # epsilon = 0 and q = a*alpha*beta reduce Heun to 2F1 (DLMF 31.7.1).
+    # E = 0 and q = a*A*B reduce Heun to 2F1 (DLMF 31.7.1).
     mp.dps = dps
     A, B, G = mpf(1)/3, mpf(5)/7, 0.75
     for a in [3, mpc(0.5, mpf(7)/10), -2]:
@@ -123,9 +123,9 @@ def test_hypergeometric_reduction(dps):
 
 @pytest.mark.parametrize('dps', [15, 50])
 def test_quadratic_reduction(dps):
-    # Hl(a, q; alpha, beta, gamma, delta; z)
-    #     = 2F1(alpha/2, beta/2; (gamma + 1)/2; z**2)
-    # for a = -1, q = 0, delta = (alpha + beta - gamma + 1)/2 and z outside
+    # Hl(a, q; A, B, G, D; z)
+    #     = 2F1(A/2, B/2; (G + 1)/2; z**2)
+    # for a = -1, q = 0, D = (A + B - G + 1)/2 and z outside
     # the cuts (-inf, -1] and [1, inf). See Eq. (3.8) in R. S. Maier,
     # J. Differential Equations 213 (2005), 171-203, arXiv:math/0203264v4.
     mp.dps = dps
@@ -157,10 +157,10 @@ def test_dlmf_31_7_reductions(dps, z):
         ref = mp.hyp2f1(A/3, B/3, 0.5, 1 - (1 - z)**2*(1 - z/4))
     assert got.ae(ref)
     # DLMF 31.7.4
-    C = (A + B + 1)/3
-    got = heung(mpc(0.5, sqrt(3)/2), A*B*mpc(0.5, sqrt(3)/6), A, B, C, C, z)
+    G = (A + B + 1)/3
+    got = heung(mpc(0.5, sqrt(3)/2), A*B*mpc(0.5, sqrt(3)/6), A, B, G, G, z)
     with mp.workdps(dps + 10):
-        ref = mp.hyp2f1(A/3, B/3, C, 1 - (1 - mpc(1.5, -sqrt(3)/2)*z)**3)
+        ref = mp.hyp2f1(A/3, B/3, G, 1 - (1 - mpc(1.5, -sqrt(3)/2)*z)**3)
     assert got.ae(ref)
 
 
@@ -181,11 +181,11 @@ def test_precision_retry():
     # value, so the working precision must adapt.
     z = 1.5+0.0625j
     got = heung(2, 1/3, 0.5, 0.75, 2/3, 30, z)
-    assert got.ae(mpc(*LARGE_DELTA_VALUE))
+    assert got.ae(mpc(*LARGE_D_VALUE))
     with mp.workdps(40):
         # Build the inputs inside, so 1/3 and 2/3 carry 40 digits.
         hi = heung(2, mpf(1)/3, 0.5, 0.75, mpf(2)/3, 30, z)
-        assert hi.ae(mpc(*LARGE_DELTA_VALUE))
+        assert hi.ae(mpc(*LARGE_D_VALUE))
     assert got.ae(hi)
 
 
@@ -221,13 +221,13 @@ def test_step_below_working_precision_retries():
     assert v.ae(ref)
 
 
-# Inputs (a, q, alpha, beta, gamma, delta, z) for the identity tests. Both
+# Inputs (a, q, A, B, G, D, z) for the identity tests. Both
 # sides of an identity get the same input, so plain floats serve at every
 # precision, unlike the integer ratios of the value checks. P_* are (q,
-# alpha, beta, gamma, delta).
+# A, B, G, D).
 P_REAL = (1/3, 0.5, 0.75, 2/3, 0.8)
 P_COMPLEX_Q = (1/3 - 1j/6, 0.5, 0.75, 2/3, 0.8)
-P_NEGATIVE_GAMMA = (-1.25, 7/3, -0.2, -1.5, 2.5)
+P_NEGATIVE_G = (-1.25, 7/3, -0.2, -1.5, 2.5)
 P_COMPLEX = (1 + 2j, 0.5 + 1j, -1/3 + 0.5j, 1.25 - 1j, 1.5 + 1j/3)
 
 # Every case has Im(a)*Im(z) <= 0, which is enough for both sides of
@@ -236,11 +236,11 @@ IDENTITY_CASES = [
     (2, *P_REAL, 0.1),                            # Maclaurin series only
     (2, *P_REAL, -0.75),                          # real, inside the unit disk
     (2, *P_COMPLEX_Q, 1.25 + 0.25j),              # past 1, short of a
-    (-1.5, *P_NEGATIVE_GAMMA, -2 + 0.5j),         # near the cut through a < 0
+    (-1.5, *P_NEGATIVE_G, -2 + 0.5j),         # near the cut through a < 0
     (1/3, *P_COMPLEX_Q, 0.25 + 0.25j),            # 0 < a < 1 and |z| > a
     (0.75, *P_COMPLEX, -5),                       # complex exponents, far z
     (0.5 + 1j/3, *P_REAL, 2 - 3j),                # complex a, far z
-    (1 + 0.25j, *P_NEGATIVE_GAMMA, 0.75 - 0.5j),  # a close to 1
+    (1 + 0.25j, *P_NEGATIVE_G, 0.75 - 0.5j),  # a close to 1
     (3 - 2j, *P_COMPLEX, 1.25 + 0.125j),          # near the cut [1, inf)
     (0.75, 1/3, 0.5, 0.75, -20.5, 30, -50),       # large, precision retry
     (2, 25, 20.5, -22.25, 2/3, 0.8, -50),         # large, value near 1e32
@@ -255,10 +255,10 @@ IDENTITY_CASES = [
     (0.5 + 1j/3, *P_REAL, 0.75 + 0.625j),         # near the cut through a
 ])
 def test_symmetries(args):
-    a, q, alpha, beta, gamma, delta, z = args
-    v = heung(a, q, alpha, beta, gamma, delta, z)
-    assert heung(a, q, beta, alpha, gamma, delta, z).ae(v)
-    c = [mp.conj(x) for x in (a, q, alpha, beta, gamma, delta, z)]
+    a, q, A, B, G, D, z = args
+    v = heung(a, q, A, B, G, D, z)
+    assert heung(a, q, B, A, G, D, z).ae(v)
+    c = [mp.conj(x) for x in (a, q, A, B, G, D, z)]
     assert heung(*c).ae(v.conjugate())
 
 
@@ -271,12 +271,12 @@ def test_mobius_identity(args, dps):
     # Im(a)*Im(z) <= 0 the singular point a/(a-1) is not on that side, so
     # both paths reach the same branch.
     mp.dps = dps
-    a, q, alpha, beta, gamma, delta, z = [mp.convert(x) for x in args]
-    v = heung(a, q, alpha, beta, gamma, delta, z)
+    a, q, A, B, G, D, z = [mp.convert(x) for x in args]
+    v = heung(a, q, A, B, G, D, z)
     with mp.workdps(dps + 10):
-        ref = (1 - z)**(-alpha)*heung(a/(a - 1), (a*alpha*gamma - q)/(a - 1),
-                                      alpha, alpha + 1 - delta, gamma,
-                                      alpha + 1 - beta, z/(z - 1))
+        ref = (1 - z)**(-A)*heung(a/(a - 1), (a*A*G - q)/(a - 1),
+                                  A, A + 1 - D, G,
+                                  A + 1 - B, z/(z - 1))
     assert v.ae(ref)
 
 
@@ -284,7 +284,7 @@ def test_mobius_identity(args, dps):
     (0, 1, 1, 1, 1, 1, 0.5),                  # a = 0
     (1, 1, 1, 1, 1, 1, 0.5),                  # a = 1
     (0, 2, 0, 1, 1, 1, 0),                    # a = 0 before the z = 0 shortcut
-    (2, 1, 1, 1, 0, 1, 0.5),                  # gamma = 0
+    (2, 1, 1, 1, 0, 1, 0.5),                  # G = 0
     (2, 1, 1, 1, -1, 1, 0.5),
     (2, 1, 1, 1, -2, 1, 0.5),
     (2, 0, 0, 1, -2, 1, 0.5),                 # pole cancels (H = 1), still rejected
@@ -317,7 +317,7 @@ def test_domain_errors_complex_ray():
     assert abs(heung(a, 1, 1, 1, 1, 1, z)) > 0
 
 
-def test_near_pole_gamma_accepted():
+def test_near_pole_G_accepted():
     v = heung(2, 1, 0.5, 1/3, -2 + mpf(2)**-40, 1, 0.25)
     assert mp.isfinite(v)
 
