@@ -4,7 +4,6 @@ operating with them.
 """
 
 import functools
-import re
 import sys
 
 from . import function_docs, libmp
@@ -25,9 +24,6 @@ from .libmp.libmpc import (mpc_add, mpc_add_mpf, mpc_div, mpc_div_mpf,
 from .libmp.libmpf import mpf_rand
 
 
-_number = re.compile(r'[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\Z', re.IGNORECASE)
-
-
 def _parse_complex(text):
     """Split a complex number string into its real and imaginary parts.
 
@@ -43,10 +39,8 @@ def _parse_complex(text):
     if not text or text[-1] not in 'jJiI':
         return
     rest = text[:-1]
-    suffix = text[-1]
     if rest.endswith('*'):
         rest = rest[:-1]
-        suffix = '*' + suffix
     start = 0
     i = len(rest)
     while i > 0:
@@ -63,10 +57,7 @@ def _parse_complex(text):
             i -= 1
         else:
             return
-    number = rest[start:]
-    if not _number.match(number):
-        return
-    return text[:start] or None, number + suffix
+    return text[:start] or None, rest[start:]
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
@@ -643,18 +634,15 @@ class MPContext(BaseMPContext, StandardBaseContext):
         if strings and isinstance(x, str):
             text = x.replace(' ', '')
             parts = _parse_complex(text)
-            if parts is not None:
+            if parts:
                 re, im = parts
                 im = im.rstrip('jiJI*')
                 if im in ('', '+', '-'):
                     im += '1'
-                try:
-                    re = ctx.mpf(re) if re else ctx.zero
-                    im = ctx.mpf(im)
-                except ValueError:
-                    raise ValueError('invalid complex number: ' + repr(x)) from None
-                return ctx.mpc(re, im)
-            raise ValueError('cannot create mpf from ' + repr(x))
+                if not re:
+                    re = 0
+                return ctx.mpc(ctx.mpf(re), ctx.mpf(im))
+            raise ValueError('cannot create mpc from ' + repr(x))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
             if a == b:
