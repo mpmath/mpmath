@@ -27,10 +27,8 @@ from .libmp.libmpf import mpf_rand
 def _parse_complex(text):
     """Split a complex number string into its real and imaginary parts.
 
-    Returns ``(re, im)`` as strings, with ``re`` None for a purely imaginary
-    number; None when the string is not a complex number. The imaginary part
-    is read from the end, so a malformed digit run is rejected without trying
-    every split point.
+    Returns ``(re, im)`` as strings, with ``re`` 0 for a purely imaginary
+    number, or None when the string is not a complex number.
     """
     if text.startswith('(') or text.endswith(')'):
         if not (text.startswith('(') and text.endswith(')')):
@@ -57,7 +55,10 @@ def _parse_complex(text):
             i -= 1
         else:
             return
-    return text[:start] or None, rest[start:]
+    im = rest[start:]
+    if im in ('', '+', '-'):
+        im += '1'
+    return text[:start] or 0, im
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
@@ -636,10 +637,6 @@ class MPContext(BaseMPContext, StandardBaseContext):
             parts = _parse_complex(text)
             if parts:
                 re, im = parts
-                if im in ('', '+', '-'):
-                    im += '1'
-                if not re:
-                    re = 0
                 return ctx.mpc(ctx.mpf(re), ctx.mpf(im))
             raise ValueError('cannot create mpc from ' + repr(x))
         if hasattr(x, "_mpi_"):
