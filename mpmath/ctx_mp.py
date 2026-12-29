@@ -636,8 +636,7 @@ class MPContext(BaseMPContext, StandardBaseContext):
             text = x.replace(' ', '')
             parts = _parse_complex(text)
             if parts:
-                re, im = parts
-                return ctx.mpc(ctx.mpf(re), ctx.mpf(im))
+                return ctx.mpc(*map(ctx.mpf, parts))
             raise ValueError('cannot create mpc from ' + repr(x))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
