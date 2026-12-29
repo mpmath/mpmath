@@ -131,6 +131,9 @@ def test_pinv():
     A = matrix([[1, 0], [0, 1], [0, 1]])
     assert mnorm(pinv(A, rtol=1e-20) - Aplus, 1) < 1e-14
 
+    A = zeros(2)  # issue 1305
+    assert pinv(A) == A
+
 def test_householder():
     A, b = A8, b8
     H, p, x, r = householder(extend(A, b))

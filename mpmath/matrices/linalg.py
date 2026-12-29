@@ -337,6 +337,8 @@ class LinearAlgebraMethods:
         """
         U, S, V = ctx.svd(A)
 
+        if not S[0]:
+            return ctx.zeros(A.rows, A.cols)
         if not rtol:
             rtol = max(A.rows, A.cols) * S[0] * ctx.eps
         assert rtol > 0
