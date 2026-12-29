@@ -4,7 +4,6 @@ operating with them.
 """
 
 import functools
-import re
 import sys
 
 from . import function_docs, libmp
@@ -25,12 +24,41 @@ from .libmp.libmpc import (mpc_add, mpc_add_mpf, mpc_div, mpc_div_mpf,
 from .libmp.libmpf import mpf_rand
 
 
-get_complex = re.compile(r"""
-    \(?
-    (?P<re>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+))??
-    (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])
-    \)?$
-""", re.VERBOSE | re.IGNORECASE)
+def _parse_complex(text):
+    """Split a complex number string into its real and imaginary parts.
+
+    Returns ``(re, im)`` as strings, with ``re`` '0' for a purely imaginary
+    number, or None when the string is not a complex number.
+    """
+    if text.startswith('(') or text.endswith(')'):
+        if not (text.startswith('(') and text.endswith(')')):
+            return
+        text = text[1:-1]
+    if not text or text[-1] not in 'jJiI':
+        return
+    rest = text[:-1]
+    if rest.endswith('*'):
+        rest = rest[:-1]
+    start = 0
+    i = len(rest)
+    while i > 0:
+        c = rest[i - 1]
+        if c.isdigit() or c in './':
+            i -= 1
+        elif c in '+-':
+            if i >= 2 and rest[i - 2] in 'eE':
+                i -= 1
+            else:
+                start = i - 1
+                break
+        elif c in 'eE':
+            i -= 1
+        else:
+            return
+    im = rest[start:]
+    if im in ('', '+', '-'):
+        im += '1'
+    return text[:start] or '0', im
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
@@ -605,15 +633,11 @@ class MPContext(BaseMPContext, StandardBaseContext):
 
     def _convert_fallback(ctx, x, strings):
         if strings and isinstance(x, str):
-            match = get_complex.match(x.replace(' ', ''))
-            if match:
-                re = match.group('re')
-                if not re:
-                    re = 0
-                im = match.group('im').rstrip('jiJI*')
-                if im in ('', '+', '-'):
-                    im += '1'
-                return ctx.mpc(ctx.convert(re), ctx.convert(im))
+            text = x.replace(' ', '')
+            parts = _parse_complex(text)
+            if parts:
+                return ctx.mpc(*map(ctx.mpf, parts))
+            raise ValueError('cannot create mpc from ' + repr(x))
         if hasattr(x, "_mpi_"):
             a, b = x._mpi_
             if a == b:

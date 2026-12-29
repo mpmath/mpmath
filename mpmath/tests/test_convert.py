@@ -254,7 +254,41 @@ def test_mpmathify():
     assert mpmathify('1-j') == mpc(1, -1)
     assert mpmathify('(1+j)') == mpc(1, 1)
     for s in ['', '-', '(1', 'e5', '()']:
-        pytest.raises(TypeError, lambda: mpmathify(s))
+        pytest.raises(ValueError, lambda: mpmathify(s))
+    assert mpmathify('1E2J') == mpc(0, 100)
+    assert mpmathify('(1E2+3E-1J)') == mpc(100, 0.3)
+    assert mpmathify('(1+2j)') == mpc(1, 2)
+    assert mpmathify('( 1 + 2j )') == mpc(1, 2)
+    assert mpmathify('+1-2j') == mpc(1, -2)
+    assert mpmathify('-1+2j') == mpc(-1, 2)
+    assert mpmathify('1.5-2.5j') == mpc(1.5, -2.5)
+    assert mpmathify('.5+.5j') == mpc(0.5, 0.5)
+    assert mpmathify('1.-2.j') == mpc(1, -2)
+    assert mpmathify('1e3+2e-3j') == mpc(1000, 0.002)
+    assert mpmathify('1E3-2E-3J') == mpc(1000, -0.002)
+    assert mpmathify('1/2+3/4j') == mpc(0.5, 0.75)
+    assert mpmathify('-1/2-3/4j') == mpc(-0.5, -0.75)
+    assert mpmathify('0001+0002j') == mpc(1, 2)
+    assert mpmathify('1*j') == mpc(0, 1)
+    assert mpmathify('1*J') == mpc(0, 1)
+    assert mpmathify('(j)') == mpc(0, 1)
+    assert mpmathify('(+j)') == mpc(0, 1)
+    assert mpmathify('.5j') == mpc(0, 0.5)
+    assert mpmathify('1.j') == mpc(0, 1)
+    for s in ['2j)', '1j)', '(2j', '(1+j', '1+2j)']:
+        pytest.raises(ValueError, lambda: mpmathify(s))
+    for s in ['/2j', '+/2j', '1/2/j']:
+        pytest.raises(ValueError, lambda: mpmathify(s))
+
+def test_issue_1285():
+    # long malformed digit runs used to backtrack quadratically in the complex
+    # parser: each one has to fail with ValueError
+    with pytest.raises(ValueError):
+        mpmathify('1' * 4000 + 'x')
+    for tail in ('-xj', '-e-ej', '--j'):
+        with pytest.raises(ValueError):
+            mpmathify('1' * 4000 + tail)
+
 
 def test_issue548():
     try:
