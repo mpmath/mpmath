@@ -339,13 +339,13 @@ class LinearAlgebraMethods:
 
         if not S[0]:
             return ctx.zeros(A.rows, A.cols)
-        if not rtol:
+        if rtol is None:
             rtol = max(A.rows, A.cols) * S[0] * ctx.eps
         assert rtol > 0
 
         Splus = ctx.zeros(V.rows, U.cols)
         for ind, val in enumerate(S):
-            if val > rtol * max(S):
+            if val > rtol:
                 Splus[ind, ind] = 1/val
 
         v_conj_T = V.apply(lambda x: ctx.conj(x)).T

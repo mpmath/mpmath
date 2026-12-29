@@ -134,6 +134,10 @@ def test_pinv():
     A = zeros(2)  # issue 1305
     assert pinv(A) == A
 
+    scale = 1e20
+    A = scale*eye(2)  # issue 1305
+    assert mnorm(pinv(A) - eye(2)/scale) < 1e-30
+
 def test_householder():
     A, b = A8, b8
     H, p, x, r = householder(extend(A, b))
