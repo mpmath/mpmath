@@ -604,6 +604,17 @@ def test_stieltjes():
     assert stieltjes(2).ae(-0.009690363192872318484530386035)
     assert stieltjes(3).ae(0.002053834420303345866160046543)
     assert stieltjes(4).ae(0.0023253700654673000574681701775)
+    assert stieltjes(0, 1+2j).ae(-digamma(1+2j))
+    # N[StieltjesGamma[0, -3/2], {Infinity, 17}]
+    assert stieltjes(0, -1.5).ae(-0.7031566406452432)
+    # N[StieltjesGamma[1, -3/2], {Infinity, 17}]
+    assert stieltjes(1, -1.5).ae(-0.23747539175716048-8.377580409572783j)
+    # N[StieltjesGamma[0, -3/2+I], {Infinity, 17}]
+    assert stieltjes(0, -1.5+1j).ae(-0.809776810544049-2.672632825508187j)
+
+    pytest.raises(ValueError, lambda: stieltjes(-1, 2))
+    pytest.raises(ValueError, lambda: stieltjes(1.5, 2))
+    pytest.raises(ValueError, lambda: stieltjes(1, -2))  # pole
 
 def test_barnesg():
     assert barnesg(0) == barnesg(-1) == 0
@@ -820,3 +831,11 @@ def test_issue_551():
 
 def test_siegeltheta():
     assert siegeltheta(1, 1).ae(-1.0125730965517336)
+
+def test_issue_1319():
+    a = 1+2j
+    # N[StieltjesGamma[0, 1+2I], 15]
+    assert stieltjes(0, a).ae(-0.71459151537398-1.32080728264223j)
+    for dps in [15, 30, 50]:
+        mp.dps = dps
+        assert stieltjes(0, a).ae(-digamma(a))

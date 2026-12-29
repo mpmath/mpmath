@@ -4,8 +4,16 @@ from .functions import defun, defun_wrapped, defun_static
 def stieltjes(ctx, n, a=1):
     n = ctx.convert(n)
     a = ctx.convert(a)
-    if n < 0:
-        return ctx.bad_domain("Stieltjes constants defined for n >= 0")
+    if not (ctx.isint(n) and n >= 0):
+        return ctx.bad_domain("Stieltjes constants defined for integer n >= 0")
+    if ctx.isnpint(a):
+        raise ValueError("stieltjes pole")
+    if a.real < 0:
+        ia_real = -int(ctx.floor(a.real))
+        s = ctx.fsum(ctx.log(a + i)**n/(a+i) for i in range(ia_real))
+        if not n and not a.imag:
+            s = s.real
+        return ctx.stieltjes(n, a+ia_real) + s
     if hasattr(ctx, "stieltjes_cache"):
         stieltjes_cache = ctx.stieltjes_cache
     else:
@@ -18,10 +26,17 @@ def stieltjes(ctx, n, a=1):
             if prec >= ctx.prec:
                 return +s
     mag = 1
-    def f(x):
-        xa = x/a
-        v = (xa-ctx.j)*ctx.ln(a-ctx.j*x)**n/(1+xa**2)/(ctx.exp(2*ctx.pi*x)-1)
-        return v.real / mag
+    if ctx._is_real_type(a):
+        def f(x):
+            xa = x/a
+            v = (xa-ctx.j)*ctx.ln(a-ctx.j*x)**n/(1+xa**2)/(ctx.exp(2*ctx.pi*x)-1)
+            return v.real / mag
+    else:
+        def f(x):
+            xa = x/a
+            v = (ctx.log(a - 1j*x)**n/(1j + xa)
+                 - ctx.log(a + 1j*x)**n/(1j - xa))/(ctx.exp(2*ctx.pi*x) - 1)
+            return v/mag/2
     orig = ctx.prec
     try:
         # Normalize integrand by approx. magnitude to
@@ -34,7 +49,7 @@ def stieltjes(ctx, n, a=1):
         v = ctx.ln(a)**n/(2*a) - ctx.ln(a)**(n+1)/(n+1) + 2*s/a*mag
     finally:
         ctx.prec = orig
-    if a == 1 and ctx.isint(n):
+    if a == 1:
         stieltjes_cache[n] = (ctx.prec, v)
     return +v
 
