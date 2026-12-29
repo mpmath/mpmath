@@ -341,7 +341,7 @@ class LinearAlgebraMethods:
             rtol = max(A.rows, A.cols) * S[0] * ctx.eps
         assert rtol > 0
 
-        Splus = ctx.zeros(V.cols, U.cols)
+        Splus = ctx.zeros(V.rows, U.cols)
         for ind, val in enumerate(S):
             if val > rtol * max(S):
                 Splus[ind, ind] = 1/val
