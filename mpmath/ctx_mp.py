@@ -27,7 +27,7 @@ from .libmp.libmpf import mpf_rand
 def _parse_complex(text):
     """Split a complex number string into its real and imaginary parts.
 
-    Returns ``(re, im)`` as strings, with ``re`` 0 for a purely imaginary
+    Returns ``(re, im)`` as strings, with ``re`` '0' for a purely imaginary
     number, or None when the string is not a complex number.
     """
     if text.startswith('(') or text.endswith(')'):
@@ -58,7 +58,7 @@ def _parse_complex(text):
     im = rest[start:]
     if im in ('', '+', '-'):
         im += '1'
-    return text[:start] or 0, im
+    return text[:start] or '0', im
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
