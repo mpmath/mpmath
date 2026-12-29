@@ -515,3 +515,10 @@ def test_interval_ei():
     assert 1.8951178163559368 in iv.ei(1)
     assert 4.9542343560018898 in iv.ei(2)
     assert 2.7155527448538798e+41 in iv.ei(100)
+
+def test_issue_1307():
+    r = iv.atan2(iv.mpf([-1, 0]), iv.mpf([-2, -1]))
+    lg = iv.log(iv.mpc([-2, -1], [-1, 0]))
+    assert r.a < r.b
+    assert r.a.ae(-pi) and r.b.ae(pi)
+    assert lg.imag.a < lg.imag.b

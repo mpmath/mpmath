@@ -724,7 +724,7 @@ def mpi_atan2(y, x, prec):
         else:
             a = mpf_atan2(ya, xb, prec, round_floor)
     # Lower half-plane
-    elif mpf_le(yb, fzero):
+    elif mpf_lt(yb, fzero):
         a = mpf_atan2(yb, xa, prec, round_floor)
         if mpf_le(xb, fzero):
             b = mpf_atan2(ya, xb, prec, round_ceiling)
