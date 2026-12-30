@@ -799,7 +799,7 @@ def test_orthpoly():
     assert jacobi(1.5,5/6.,4,0).ae(-1.0851951434075508417)
     assert jacobi(-2, 1, 2, 4).ae(-0.16)
     assert jacobi(2, -1, 2.5, 4).ae(34.59375)
-    #assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(2, -1, 2, 4) == 28.5
     assert legendre(5, 7) == 129367
     assert legendre(0.5,0).ae(0.53935260118837935667)
     assert legendre(-1,-1) == 1
@@ -823,6 +823,22 @@ def test_orthpoly():
     assert legendre(4.5+1j,-1) == mpc(-inf,-inf)
     assert laguerre(4, -2, 3).ae(-1.125)
     assert laguerre(3, 1+j, 0.5).ae(0.2291666666666666667 + 2.5416666666666666667j)
+
+
+def test_issue_1323():
+    assert jacobi(0.5, 0, 0.3, 0.25).ae('0.60339322627193881')
+    assert jacobi(0.5, -1, 0.3, 0.25).ae('-0.36971303398859811')
+    assert jacobi(0.5, -1, 0.3, 1) == 0
+    assert jacobi(0.5, -2, 0.5, -1) == 0
+    assert jacobi(3, -1, 2, 0.5) == 0.078125
+    assert jacobi(3, -1, -1, 0) == 0
+    assert jacobi(3, -2, 2, 0) == 0
+    n = mpf('1e-50')
+    assert (jacobi(n, -2, 1, 0.25)/n).ae('0.12999637075426445')
+    # For 0 <= n < -a the series terminates before the pole.
+    assert jacobi(0, -1, 0.3, 0.25) == 1
+    assert jacobi(1, -2, 1, 0.5) == -1.25
+
 
 def test_hermite():
     assert hermite(-2, 0).ae(0.5)

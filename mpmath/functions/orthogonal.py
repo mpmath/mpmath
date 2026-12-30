@@ -373,10 +373,29 @@ def jacobi(ctx, n, a, b, x, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
-    if not ctx.isnpint(a):
+    # Avoid cancellation at exact zeros of odd symmetric polynomials.
+    if not x and ctx.isnpint(a) and ctx.isint(n) and n.real >= 0:
+        if a == b and int(n.real) % 2:
+            return ctx.zero
+        # For b = -a the shifted polynomial has degree n+a and parameters (b, b).
+        if b == -a and n.real >= b.real and int((n+a).real) % 2:
+            return ctx.zero
+    if a == 0 or not ctx.isnpint(a):
         def h(n):
             return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
         return ctx.hypercomb(h, [n], **kwargs)
+    # For a = -m the first m coefficients vanish unless Gamma(n-m+1)
+    # has a pole. Shift the series by m to avoid the singular denominator.
+    if not ctx.isint(n) or n.real >= -a.real:
+        m = -int(a.real)
+        # Form binomial(n+b, m) without rounding n+b onto a pole.
+        nb = ctx.fadd(n, b, exact=True)
+        c = ctx.gammaprod([ctx.fadd(nb, 1, exact=True)],
+                          [m+1, ctx.fadd(nb, 1-m, exact=True)])
+        if not c:
+            return c
+        z = (1-x)*0.5
+        return c * (-z)**m * ctx.hyp2f1(m-n, n+b+1, m+1, z, **kwargs)
     if not ctx.isint(b):
         def h(n, a):
             return (([], [], [-b], [n+1, -b-n], [-n, a+b+n+1], [b+1], (x+1)*0.5),)
