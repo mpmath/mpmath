@@ -282,6 +282,18 @@ def test_mpmathify():
         pytest.raises(ValueError, lambda: mpmathify(s))
     for s in ['/2j', '+/2j', '1/2/j']:
         pytest.raises(ValueError, lambda: mpmathify(s))
+    # hexadecimal/binary prefixed parts
+    assert mpmathify('0x10j') == mpc(0, 16)
+    assert mpmathify('0b101j') == mpc(0, 5)
+    assert mpmathify('0x1.8p1j') == mpc(0, 3)
+    assert mpmathify('0x1p-3j') == mpc(0, mpf('0.125'))
+    assert mpmathify('0x10+0x20j') == mpc(16, 32)
+    assert mpmathify('0b101-0b10j') == mpc(5, -2)
+    assert mpmathify('(0xA.Fp-2+0b1.01j)') == mpc('2.734375', '1.25')
+    assert mpmathify('0x10/0x3+1j') == mpc(mpf('0x10/0x3'), 1)
+    assert mpmathify('0x1e+0x1ej') == mpc(30, 30)
+    assert mpmathify('0x1e-0b10j') == mpc(30, -2)
+    assert mpmathify('1+0x1p+3j') == mpc(1, 8)
 
 def test_issue_1285():
     # long malformed digit runs used to backtrack quadratically in the complex

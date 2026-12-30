@@ -46,12 +46,14 @@ def _parse_complex(text):
         if c.isdigit() or c in './':
             i -= 1
         elif c in '+-':
-            if i >= 2 and rest[i - 2] in 'eE':
+            # an exponent sign is followed by digits all the way to the end
+            # of the token; a hex digit 'e' before '+' is a mantissa digit
+            if i >= 2 and rest[i - 2] in 'eEpP' and rest[i:].isdigit():
                 i -= 1
             else:
                 start = i - 1
                 break
-        elif c in 'eE':
+        elif c in 'abcdefABCDEFpPxX':
             i -= 1
         else:
             return
