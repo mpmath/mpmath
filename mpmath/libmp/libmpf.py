@@ -1482,11 +1482,11 @@ def from_str(x, prec=0, rnd=round_down, base=0):
         return special_str[x]
 
     if not base:
-        if x.startswith(('0b', '-0b', '0B', '-0B')):
+        if x.startswith(('0b', '+0b', '-0b')):
             base = 2
-        elif x.startswith(('0x', '-0x', '0X', '-0X')):
+        elif x.startswith(('0x', '+0x', '-0x')):
             base = 16
-        elif x.startswith(('0o', '-0o')):
+        elif x.startswith(('0o', '+0o', '-0o')):
             base = 8
         else:
             base = 10

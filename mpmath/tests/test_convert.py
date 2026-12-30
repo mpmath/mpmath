@@ -61,6 +61,9 @@ def test_from_str():
     assert mpf(from_str('0x1.4ace478@+33')) == mpf('7.0354608312666732e+39')
     assert mpf(from_str('0b1101.100101')) == mpf('13.578125')
     assert mpf(from_str('0o1101.100101')) == mpf('577.12524795532227')
+    assert mpf(from_str('+0xABC.ABC')) == mpf(float.fromhex('ABC.ABC'))
+    assert mpf(from_str('+0b1101.100101')) == mpf('13.578125')
+    assert mpf(from_str('+0o1101.100101')) == mpf('577.12524795532227')
     assert mpf(from_str('1.99999999', prec=0)) == mpf('1.9999999901046976')
     pytest.raises(ValueError, lambda: from_str('1e400e2', 6))
     assert from_str('infinity') == from_str('inf')
@@ -279,6 +282,18 @@ def test_mpmathify():
         pytest.raises(ValueError, lambda: mpmathify(s))
     for s in ['/2j', '+/2j', '1/2/j']:
         pytest.raises(ValueError, lambda: mpmathify(s))
+    # hexadecimal/binary prefixed parts
+    assert mpmathify('0x10j') == mpc(0, 16)
+    assert mpmathify('0b101j') == mpc(0, 5)
+    assert mpmathify('0x1.8p1j') == mpc(0, 3)
+    assert mpmathify('0x1p-3j') == mpc(0, mpf('0.125'))
+    assert mpmathify('0x10+0x20j') == mpc(16, 32)
+    assert mpmathify('0b101-0b10j') == mpc(5, -2)
+    assert mpmathify('(0xA.Fp-2+0b1.01j)') == mpc('2.734375', '1.25')
+    assert mpmathify('0x10/0x3+1j') == mpc(mpf('0x10/0x3'), 1)
+    assert mpmathify('0x1e+0x1ej') == mpc(30, 30)
+    assert mpmathify('0x1e-0b10j') == mpc(30, -2)
+    assert mpmathify('1+0x1p+3j') == mpc(1, 8)
 
 def test_issue_1285():
     # long malformed digit runs used to backtrack quadratically in the complex
