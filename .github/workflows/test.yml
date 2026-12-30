@@ -72,8 +72,8 @@ jobs:
         wget ${ZZ_URL}
         tar xzf ${ZZ_DIR}.tar.gz
         cd ${ZZ_DIR}
-        ./configure -q
-        make
+        ./configure -q --enable-shared --disable-static --with-pic --disable-assert
+        make CFLAGS="-O2"
         sudo make install
         sudo ldconfig
     - run: pip install --upgrade setuptools pip
