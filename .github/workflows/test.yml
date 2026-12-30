@@ -64,10 +64,25 @@ jobs:
         python-version: ${{ matrix.python-version }}
         allow-prereleases: true
         check-latest: true
+    - run: |
+        ZZ_VERSION=0.9.0a10
+        ZZ_DIR=zz-${ZZ_VERSION}
+        GITHUB_URL=https://github.com/diofant/zz/releases/download/
+        ZZ_URL=${GITHUB_URL}v${ZZ_VERSION}/${ZZ_DIR}.tar.gz
+        wget ${ZZ_URL}
+        tar xzf ${ZZ_DIR}.tar.gz
+        cd ${ZZ_DIR}
+        ./configure -q
+        make
+        sudo make install
+        sudo ldconfig
     - run: pip install --upgrade setuptools pip
     - name: Install dependencies
       run: |
         pip install --prefer-binary --upgrade .[ci]
+    - run: |
+        pip install git+https://github.com/diofant/python-gmp.git@copilot/tagged-mpz-arithmetic
+      if: matrix.nogmpy
     - run: pip uninstall -y gmpy2
       if: matrix.nogmpy
     - run: pip uninstall -y gmpy2 python-gmp
