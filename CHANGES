@@ -23,12 +23,6 @@ Features:
 * Add Riemann theta functions, rtheta() and rtheta_jet(), see #1182
   (Graham Hesketh)
 
-Bugs:
-
-* Fixed besselj() raising OverflowError instead of evaluating at z = 0
-  when a negative or non-integer derivative order is given,
-  see #1328 (Atay Kim)
-
 Compatibility:
 
 * Drop support for CPython 3.9, see #1058 (Sergey B Kirpichev)
