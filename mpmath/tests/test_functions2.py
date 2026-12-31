@@ -799,7 +799,7 @@ def test_orthpoly():
     assert jacobi(1.5,5/6.,4,0).ae(-1.0851951434075508417)
     assert jacobi(-2, 1, 2, 4).ae(-0.16)
     assert jacobi(2, -1, 2.5, 4).ae(34.59375)
-    #assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(2, -1, 2, 4) == 28.5
     assert legendre(5, 7) == 129367
     assert legendre(0.5,0).ae(0.53935260118837935667)
     assert legendre(-1,-1) == 1
@@ -823,6 +823,15 @@ def test_orthpoly():
     assert legendre(4.5+1j,-1) == mpc(-inf,-inf)
     assert laguerre(4, -2, 3).ae(-1.125)
     assert laguerre(3, 1+j, 0.5).ae(0.2291666666666666667 + 2.5416666666666666667j)
+
+def test_issue_1323():
+    assert jacobi(0.5,0,0.3,0.25).ae(0.6033932262719388)
+    assert jacobi(0.5,-1,0.3,0.25).ae(-0.3697130339885981)
+    assert jacobi(0.5,-2,0.3,0.25).ae(-0.01691992407514978)
+    assert jacobi(0.5,-1,1,0.25).ae(-0.761473199631138)
+    assert jacobi(2,-1,0,0.25).ae(-0.328125)
+    assert jacobi(3,-2,0,-0.5) == 0
+    assert jacobi(1,0,0,0) == 0
 
 def test_hermite():
     assert hermite(-2, 0).ae(0.5)
