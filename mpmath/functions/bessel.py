@@ -18,6 +18,13 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
+    if ctx._fixed_precision:
+        # The series and asymptotic expansions below rely on guard digits that
+        # a fixed-precision context cannot provide: at 53 bits besselj(1, 20)
+        # is only accurate to about 8 digits.  Evaluate in the mp context, as
+        # bessely() does for the same reason.
+        with ctx._mp.workprec(ctx.prec):
+            return ctx.convert(ctx._mp.besselj(n, z, derivative, **kwargs))
     if type(n) is int:
         n_isint = True
     else:
