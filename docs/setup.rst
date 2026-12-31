@@ -17,7 +17,7 @@ of the Mpmath with pip::
 
 or some specific version with::
 
-    pip install mpmath==1.3.0
+    pip install mpmath==1.4.1
 
 You can install also extra dependencies, e.g. `gmpy2
 <https://github.com/aleaxit/gmpy>`_ support::
