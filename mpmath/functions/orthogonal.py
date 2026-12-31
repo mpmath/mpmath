@@ -373,47 +373,18 @@ def jacobi(ctx, n, a, b, x, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
-    if not ctx.isnpint(a):
+    # At a = 0 the defining series is regular. The reflected formula
+    # below is not equivalent for noninteger degrees (issue 1323).
+    if not ctx.isnpint(a) or (not a and not ctx.isint(n)):
         def h(n):
             return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
         return ctx.hypercomb(h, [n], **kwargs)
-    # Here a is a nonpositive integer.  The symmetry relation
-    # P_n^(a, b)(x) = (-1)**n P_n^(b, a)(-x), in the form below,
-    # is only valid for integer n; for non-integer n it gives a
-    # different analytic continuation (see issue 1323).
-    if ctx.isint(n) and not ctx.isint(b):
+    if not ctx.isint(b):
         def h(n, a):
             return (([], [], [-b], [n+1, -b-n], [-n, a+b+n+1], [b+1], (x+1)*0.5),)
         return ctx.hypercomb(h, [n, a], **kwargs)
-    if ctx.isint(n) and ctx.re(n) >= 0:
-        # Polynomial case (here b is an integer): use the explicit
-        # finite sum, which is valid for all a and b.
-        n = int(ctx.re(n))
-        return ctx.fsum(
-            ctx.binomial(n+a, n-s) * ctx.binomial(n+b, s) *
-            ((x-1)*0.5)**s * ((x+1)*0.5)**(n-s)
-            for s in range(n+1))
-    if not a:
-        def h(n):
-            return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
-        return ctx.hypercomb(h, [n], **kwargs)
-    m = int(-ctx.re(a))
-    if ctx.isint(n):
-        # Negative integer n:
-        if x == 1:
-            return ctx.binomial(n+a, n)
-        # Take the limit a -> -m (with n fixed)
-        # of the defining formula; hypercomb perturbs a to resolve
-        # the cancelling gamma/hypergeometric poles.
-        def h(a):
-            return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
-        return ctx.hypercomb(h, [a], **kwargs)
-    # In the defining series, the terms with index < m vanish in
-    # the limit a -> -m (they contain a factor 1/Gamma(a+1+k)),
-    # and the remaining series sums to the expression below.
-    z = (1-x)*0.5
-    return (-1)**m * ctx.binomial(n+b, m) * z**m * \
-        ctx.hyp2f1(m-n, n+b+1, m+1, z, **kwargs)
+    # XXX: determine appropriate limit
+    return ctx.binomial(n+a,n) * ctx.hyp2f1(-n,1+n+a+b,a+1,(1-x)/2, **kwargs)
 
 @defun_wrapped
 def laguerre(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
