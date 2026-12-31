@@ -18,6 +18,7 @@ classifiers = ['Topic :: Scientific/Engineering :: Mathematics',
                'Programming Language :: Python :: 3.13',
                'Programming Language :: Python :: 3.14',
                'Programming Language :: Python :: 3.15',
+               'Programming Language :: Python :: 3.16',
                'Programming Language :: Python :: Free Threading :: 2 - Beta',
                'Programming Language :: Python :: Implementation :: CPython',
                'Programming Language :: Python :: Implementation :: PyPy',
@@ -34,12 +35,12 @@ Homepage = 'https://mpmath.org/'
 Documentation = 'http://mpmath.org/doc/current/'
 
 [project.optional-dependencies]
-extra = ['matplotlib; python_implementation != "GraalVM" and python_implementation != "PyPy"']
+extra = ['matplotlib; python_implementation != "GraalVM" and python_implementation != "PyPy" and python_version < "3.16"']
 tests = ['pytest>=6', 'pytest-timeout', 'pexpect', 'ipython', 'hypothesis']
 develop = ['mpmath[tests]', 'pytest-cov>=7']
-gmpy2 = ["gmpy2>=2.3; python_implementation != 'GraalVM'"]
+gmpy2 = ["gmpy2>=2.3; python_implementation != 'GraalVM' and python_version < '3.16'"]
 gmpy = ['mpmath[gmpy2]']
-gmp = ["python-gmp"]
+gmp = ["python-gmp; python_version < '3.16'"]
 docs = ['sphinx', 'matplotlib', 'sphinxcontrib-autoprogram']
 ci = ['pytest-xdist', 'diff_cover', 'mpmath[develop,extra,gmpy2,gmp]']
 
