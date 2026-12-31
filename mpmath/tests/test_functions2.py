@@ -46,6 +46,12 @@ def test_bessel():
     assert besselj(0.25,4).ae(-0.374760630804249715)
     assert besselj(1+2j,3+4j).ae(0.319247428741872131 - 0.669557748880365678j)
     assert (besselj(3, 10**10) * 10**5).ae(0.76765081748139204023)
+    # derivatives at z = 0 with a non-integer or negative order (issue 1328)
+    assert besselj(0, 0, derivative=0.5) == inf
+    assert besselj(0, 0, derivative=-1) == 0
+    assert besselj(1, 0, derivative=0.5) == 0
+    assert besselj(0, 0, derivative=1) == 0
+    assert besselj(0, 0, derivative=2).ae(-0.5)
     assert bessely(-0.5, 0) == 0
     assert bessely(0.5, 0) == -inf
     assert bessely(1.5, 0) == -inf
