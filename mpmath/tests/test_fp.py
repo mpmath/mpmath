@@ -1831,3 +1831,15 @@ def test_issue_493():
     assert ae(fp.beta(1100, 1), 1/1100)
     assert ae(fp.binomial(5, 2), 10.0)
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
+
+
+def test_fp_besselj_accuracy():
+    # The expansions used by besselj() need guard digits, which the fixed
+    # precision fp context cannot supply, so the result must still agree with
+    # the mp context to full double precision.
+    from mpmath import mp
+    with mp.workdps(40):
+        for x in [8, 12, 16, 20, 22]:
+            for j, ref in ((fp.j0, mp.besselj(0, x)),
+                           (fp.j1, mp.besselj(1, x))):
+                assert abs(j(x) - float(ref)) <= 1e-15 * abs(float(ref))
