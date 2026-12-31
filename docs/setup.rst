@@ -2,7 +2,7 @@ Setting up mpmath
 =================
 
 Mpmath requires at least Python 3.10.  It has been tested with CPython 3.10
-through 3.15 and for PyPy 3.11.
+through 3.16, with PyPy3.12 and with GraalPy3.13.
 
 Download and installation
 -------------------------
