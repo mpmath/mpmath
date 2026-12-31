@@ -30,7 +30,6 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     z = ctx.convert(z)
     M = ctx.mag(z)
     if not z:
-        # mag(0) is -inf, which cannot be used as a working precision below.
         M = ctx.zero
     if derivative:
         d = ctx.convert(derivative)
