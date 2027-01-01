@@ -501,9 +501,9 @@ def bernfrac(n, plus=False):
         ...     sys.set_int_max_str_digits(30000)
         >>> del sys
         >>> p, q = bernfrac(10**4)
-        >>> print(q)
+        >>> q
         2338224387510
-        >>> print(len(str(p)))
+        >>> len(str(p))
         27692
         >>> mp.dps = 15
         >>> print(mpf(p) / q)

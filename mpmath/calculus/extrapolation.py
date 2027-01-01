@@ -1020,7 +1020,7 @@ def sumem(ctx, f, interval, tol=None, reject=10, integral=None,
 
         >>> sumem(lambda n: n**5-12*n**2+3*n, [-100000, 200000])
         10500155000624963999742499550000.0
-        >>> print(sum(n**5-12*n**2+3*n for n in range(-100000, 200001)))
+        >>> sum(n**5-12*n**2+3*n for n in range(-100000, 200001))
         10500155000624963999742499550000
 
     """

@@ -1159,9 +1159,9 @@ the largest integer less than or equal to `x`::
 
 To avoid rounding, use *prec=0*::
 
-    >>> print(int(floor(10**30+1)))
+    >>> int(floor(10**30+1))
     1000000000000000019884624838656
-    >>> print(int(floor(10**30+1, prec=0)))
+    >>> int(floor(10**30+1, prec=0))
     1000000000000000000000000000001
 
 The floor function is defined for complex numbers and
@@ -1377,11 +1377,11 @@ potentially catastrophic cancellation::
     >>> mp.pretty = True
     >>> exp(1e-10)-1
     1.00000008274037e-10
-    >>> print(expm1(1e-10))
+    >>> expm1(1e-10)
     1.00000000005e-10
     >>> exp(1e-20)-1
     0.0
-    >>> print(expm1(1e-20))
+    >>> expm1(1e-20)
     1.0e-20
     >>> 1/(exp(1e-20)-1)
     Traceback (most recent call last):
@@ -1406,7 +1406,7 @@ Computes `\log(1+x)`, accurately for small `x`.
     >>> mp.pretty = True
     >>> log(1+1e-10)
     1.00000008269037e-10
-    >>> print(mp.log1p(1e-10))
+    >>> mp.log1p(1e-10)
     9.9999999995e-11
     >>> mp.log1p(1e-100j)
     (5.0e-201 + 1.0e-100j)
@@ -2256,7 +2256,7 @@ exceeds a given amount, say 100::
     >>> v
     15092688622113788323693563264538101449859496.864101
     >>> v = int(ceil(v))
-    >>> print(v)
+    >>> v
     15092688622113788323693563264538101449859497
     >>> harmonic(v-1)
     99.999999999999999999999999999999999999999999942747
@@ -10024,9 +10024,9 @@ Comparing with an asymptotic formula for the Euler numbers::
 
 Pass ``exact=True`` to obtain exact values of Euler numbers as integers::
 
-    >>> print(eulernum(50, exact=True))
+    >>> eulernum(50, exact=True)
     -6053285248188621896314383785111649088103498225146815121
-    >>> print(eulernum(200, exact=True) % 10**10)
+    >>> eulernum(200, exact=True) % 10**10
     1925859625
     >>> eulernum(1001, exact=True)
     0
@@ -10194,7 +10194,7 @@ on the unit sphere::
     >>> fp.chop(fp.quad(lambda t,p: Y1(t,p)*Y2(t,p)*dS(t,p), *sphere))
     1.000000000000000...
     >>> m2 = 1    # m1 != m2
-    >>> print(fp.chop(fp.quad(lambda t,p: Y1(t,p)*Y2(t,p)*dS(t,p), *sphere)))
+    >>> fp.chop(fp.quad(lambda t,p: Y1(t,p)*Y2(t,p)*dS(t,p), *sphere))
     0.0
 
 Evaluation is accurate for large orders::
@@ -10443,7 +10443,7 @@ Pass ``exact=True`` to obtain exact values of Stirling numbers as integers::
 
     >>> stirling1(42, 5)
     -2.864498971768501633736628e+50
-    >>> print(stirling1(42, 5, exact=True))
+    >>> stirling1(42, 5, exact=True)
     -286449897176850163373662803014001546235808317440000
 
 """
@@ -10478,7 +10478,7 @@ Pass ``exact=True`` to obtain exact values of Stirling numbers as integers::
 
     >>> stirling2(52, 10)
     2.641822121003543906807485e+45
-    >>> print(stirling2(52, 10, exact=True))
+    >>> stirling2(52, 10, exact=True)
     2641822121003543906807485307053638921722527655
 
 

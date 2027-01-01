@@ -59,9 +59,9 @@ def pslq(ctx, x, tol=None, maxcoeff=1000, maxsteps=100, verbose=False):
     by at least one rational number with denominator less than `10^{12}`::
 
         >>> p, q = pslq([-1, pi], maxcoeff=10**12)
-        >>> print(p)
+        >>> p
         238410049439
-        >>> print(q)
+        >>> q
         75888275702
         >>> mpf(p)/q
         3.14159265358979
