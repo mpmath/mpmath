@@ -188,8 +188,7 @@ def _heun_path(ctx, z, a):
     return z*ctx.mpc(1, -tau)/2, z
 
 
-# defun_static and not defun: defun would overwrite FPContext._heunsum when a
-# context is created.
+# @defun would overwrite FPContext._heunsum when a context is created.
 @defun_static
 def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, maxprec):
     path = ctx._heun_path(z, a)
