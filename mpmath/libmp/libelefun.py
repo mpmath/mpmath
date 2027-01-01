@@ -680,7 +680,7 @@ def mpf_ln(x, prec, rnd=round_down):
         raise ComplexResult("logarithm of a negative number")
     wp = prec + 20
     #------------------------------------------------------------------
-    # Handle log(2^n) = log(n)*2.
+    # Handle log(2^n) = n*log(2).
     # Here we catch the only possible exact value, log(1) = 0
     if man == 1:
         if not exp:
