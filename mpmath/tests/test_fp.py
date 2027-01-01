@@ -449,6 +449,11 @@ def test_fp_lambertw():
     assert ae(fp.lambertw(3+4j, 2), (-0.86554679943333993562 + 11.849956798331992027j))
     assert ae(fp.lambertw(-3-4j, 2), (-0.55792273874679112639 + 8.7173627024159324811j))
     assert ae(fp.lambertw(10000+1000j, 2), (6.6223802254585662734 + 11.61348646825020766j))
+    # issue 1317
+    assert ae(fp.lambertw(-fp.exp(-1.0), 0), -1.0)
+    assert ae(fp.lambertw(-fp.exp(-1.0), -1), -1.0)
+    assert ae(fp.lambertw(1e-320, 0), 1e-320)
+    assert ae(fp.lambertw(5e-324, 0), 5e-324)
 
 def test_fp_stress_ei_e1():
     # Can be tightened on recent Pythons with more accurate math/cmath

@@ -513,6 +513,8 @@ def _lambertw_series(ctx, z, k, tol):
             if k == 0 or (k == -1 and z.imag >= 0) or \
                          (k == 1  and z.imag < 0):
                 delta = ctx.sum_accurately(lambda: [z, ctx.exp(-1)])
+                if not delta:
+                    return -ctx.one, True
                 cancellation = -ctx.mag(delta)
                 ctx.prec += cancellation
                 # Use series given in Corless et al.
@@ -558,7 +560,7 @@ def _lambertw_series(ctx, z, k, tol):
 def lambertw(ctx, z, k=0):
     z = ctx.convert(z)
     k = int(k)
-    if not ctx.isnormal(z):
+    if not (z and ctx.isfinite(z)):
         return _lambertw_special(ctx, z, k)
     prec = ctx.prec
     ctx.prec += 20 + ctx.mag(k or 1)
