@@ -839,3 +839,18 @@ def test_issue_1319():
     for dps in [15, 30, 50]:
         mp.dps = dps
         assert stieltjes(0, a).ae(-digamma(a))
+
+@pytest.mark.parametrize('bits', [53, 100, 200, 336])
+@pytest.mark.parametrize('offset', [11, 15, 40])
+@pytest.mark.parametrize('imag', [0, 7])
+def test_large_primezeta(bits, offset, imag):
+    with mp.workprec(bits):
+        s = mpc(bits + offset, imag) if imag else mpf(bits + offset)
+        y = primezeta(s)
+        with mp.workprec(2 * bits + 80):
+            expected = mp.fsum(mp.power(p, -s) for p in [2, 3, 5, 7, 11, 13])
+        assert y.ae(expected)
+
+def test_issue_1300():
+    with mp.workdps(50):
+        assert primezeta(184) * 2**184 != 1

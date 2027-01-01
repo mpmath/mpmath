@@ -274,7 +274,13 @@ def primezeta(ctx, s):
         return ctx.mpc(ctx.ninf, ctx.pi)
     r = ctx.re(s)
     if r > ctx.prec:
-        return 0.5**s
+        # Relative to 2**(-s), the next term has size (2/3)**r and
+        # with r > 2*ctx.prec: (2/3)**r < 2**-ctx.prec.
+        if r > 2*ctx.prec:
+            return 0.5**s
+        def terms():
+            yield 0.5**s
+            yield ctx.power(3, -s)
     else:
         wp = ctx.prec + int(r)
         def terms():
