@@ -369,26 +369,6 @@ class MPIntervalContext(StandardBaseContext):
             raise ValueError
         return g
 
-    @classmethod
-    def _wrap_specfun(cls, name, f, wrap):
-        if wrap:
-            def f_wrapped(ctx, *args, **kwargs):
-                convert = ctx.convert
-                args = [convert(a) for a in args]
-                prec = ctx.prec
-                try:
-                    ctx.prec += 10
-                    retval = f(ctx, *args, **kwargs)
-                finally:
-                    ctx.prec = prec
-                return +retval
-        else:
-            f_wrapped = f
-        f_wrapped.__doc__ = function_docs.__dict__.get(name, f.__doc__)
-        f_wrapped.__signature__ = inspect.signature(f)
-        f_wrapped.__name__ = f.__name__
-        setattr(cls, name, f_wrapped)
-
     def _set_prec(ctx, n):
         ctx._prec[0] = max(1, int(n))
         ctx._dps = prec_to_dps(n)

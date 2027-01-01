@@ -1,4 +1,3 @@
-import inspect
 import numbers
 import sys
 
@@ -1210,27 +1209,6 @@ class PythonMPContext:
         f.__doc__ = function_docs.__dict__.get(name, f"Computes the {doc} of x")
         f.__name__ = name
         return f
-
-    # Called by SpecialFunctions.__init__()
-    @classmethod
-    def _wrap_specfun(cls, name, f, wrap):
-        if wrap:
-            def f_wrapped(ctx, *args, **kwargs):
-                convert = ctx.convert
-                args = [convert(a) for a in args]
-                prec = ctx.prec
-                try:
-                    ctx.prec += 10
-                    retval = f(ctx, *args, **kwargs)
-                finally:
-                    ctx.prec = prec
-                return +retval
-        else:
-            f_wrapped = f
-        f_wrapped.__doc__ = function_docs.__dict__.get(name, f.__doc__)
-        f_wrapped.__signature__ = inspect.signature(f)
-        f_wrapped.__name__ = f.__name__
-        setattr(cls, name, f_wrapped)
 
     def _convert_param(ctx, x):
         if hasattr(x, "_mpc_"):

@@ -1,6 +1,8 @@
 from functools import lru_cache, wraps
 from inspect import signature
 
+from .. import function_docs
+
 
 def _ctx_lru_cache(ctx, f, maxsize):
     """Cache *f* by its arguments and the context's numerical state."""
@@ -68,10 +70,25 @@ class SpecialFunctions:
 
         self.zetazero_memoized = self.memoize(self.zetazero)
 
-    # Default -- do nothing
     @classmethod
     def _wrap_specfun(cls, name, f, wrap):
-        setattr(cls, name, f)
+        if wrap:
+            def f_wrapped(ctx, *args, **kwargs):
+                convert = ctx.convert
+                args = [convert(a) for a in args]
+                prec = ctx.prec
+                try:
+                    ctx.prec += 10
+                    retval = f(ctx, *args, **kwargs)
+                finally:
+                    ctx.prec = prec
+                return +retval
+        else:
+            f_wrapped = f
+        f_wrapped.__doc__ = function_docs.__dict__.get(name, f.__doc__)
+        f_wrapped.__signature__ = signature(f)
+        f_wrapped.__name__ = f.__name__
+        setattr(cls, name, f_wrapped)
 
     # Optional fast versions of common functions in common cases.
     # If not overridden, default (generic hypergeometric series)
