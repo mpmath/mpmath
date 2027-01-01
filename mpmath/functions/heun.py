@@ -379,9 +379,8 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     3. Wolfram `HeunG <https://reference.wolfram.com/language/ref/HeunG.html>`_.
     """
     args = [ctx.convert(x) for x in (a, q, alpha, beta, gamma, delta, z)]
-    for x in args:
-        if not ctx.isfinite(x):
-            raise ValueError("heung: arguments must be finite")
+    if not all(ctx.isfinite(x) for x in args):
+        raise ValueError("heung: arguments must be finite")
     a, q, alpha, beta, gamma, delta, z = args
     if a == 0 or a == 1:
         raise ValueError("heung: a must differ from 0 and 1")
