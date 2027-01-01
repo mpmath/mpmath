@@ -291,8 +291,7 @@ def expint(ctx, n, z):
     if z == 0:
         # integral from 1 to infinity of t^n
         if ctx.re(n) <= 1:
-            # TODO: reasonable sign of infinity
-            return ctx.inf
+            raise ValueError("expint pole")
         else:
             return ctx.one/(n-1)
     if n == 0:

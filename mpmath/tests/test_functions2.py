@@ -429,7 +429,8 @@ def test_e1():
     assert e1(fmul(-10**20, j, exact=True)).ae(6.4525128526578084421e-21 + 7.6397040444172830039e-21j, abs_eps=0, rel_eps=8*eps)
 
 def test_expint():
-    assert expint(0,0) == inf
+    pytest.raises(ValueError, lambda: expint(0,0))
+    pytest.raises(ValueError, lambda: expint(-1.5,0))
     assert expint(0,1).ae(1/e)
     assert expint(0,1.5).ae(2/exp(1.5)/3)
     assert expint(1,1).ae(-ei(-1))
@@ -457,7 +458,6 @@ def test_expint():
     assert expint(1000000,0).ae(1./999999)
     assert expint(0,2+3j).ae(-0.025019798357114678171 + 0.027980439405104419040j)
     assert expint(-1,2+3j).ae(-0.022411973626262070419 + 0.038058922011377716932j)
-    assert expint(-1.5,0) == inf
 
 def test_trig_integrals():
     mp.dps = 30

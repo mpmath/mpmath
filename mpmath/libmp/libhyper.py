@@ -586,7 +586,7 @@ def mpf_expint(n, x, prec, rnd=round_down, gamma=False):
                 if n > 1:
                     return from_rational(1, n-1, prec, rnd), None
                 else:
-                    return finf, None
+                    raise NotImplementedError
             if x == finf:
                 return fzero, None
             return fnan, fnan
