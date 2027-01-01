@@ -265,11 +265,12 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     number also for real arguments. On `[1, \infty)` this is the limit from
     `\operatorname{Im} z < 0`, as for :func:`~mpmath.hyp2f1`.
 
-    A ``ValueError`` is raised if `a` is 0 or 1, if `\gamma` is a
-    nonpositive integer (the solution at the origin is then not defined by
-    this normalization), if any argument is infinite or NaN, or if `z` is one
-    of the singular points `1` and `a`. Evaluation can be slow for `z` very
-    close to a branch cut.
+    A ``ValueError`` is raised if `a` is 0 or 1, if `\gamma` is a nonpositive
+    integer (the solution at the origin is then not defined by this
+    normalization), if any parameter is infinite or NaN, if `z` is NaN, or if
+    `z` is one of the singular points `1` and `a`. ``NotImplementedError`` is
+    raised if `z` is infinite. Evaluation can be slow for `z` very close to a
+    branch cut.
 
     The keyword arguments *maxprec* (largest working precision in bits) and
     *maxterms* (largest term index in one series) limit the work, and
@@ -378,9 +379,11 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     3. Wolfram `HeunG <https://reference.wolfram.com/language/ref/HeunG.html>`_.
     """
     args = [ctx.convert(x) for x in (a, q, alpha, beta, gamma, delta, z)]
+    a, q, alpha, beta, gamma, delta, z = args
+    if ctx.isinf(z):
+        raise NotImplementedError("heung: infinite z is not supported")
     if not all(ctx.isfinite(x) for x in args):
         raise ValueError("heung: arguments must be finite")
-    a, q, alpha, beta, gamma, delta, z = args
     if a == 0 or a == 1:
         raise ValueError("heung: a must differ from 0 and 1")
     if ctx.isnpint(gamma):
