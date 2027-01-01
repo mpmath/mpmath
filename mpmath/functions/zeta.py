@@ -643,6 +643,10 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
                 print("Term 1:", T1)
                 print("Term 2:", total - T1)
                 print("Cancellation:", cancellation, "bits")
+            if ctx._fixed_precision:
+                if cancellation >= prec - 4:
+                    raise ctx.NoConvergence("zeta: too much cancellation")
+                return total
             if cancellation < extraprec:
                 return total
             else:
@@ -652,11 +656,103 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
     finally:
         ctx.prec = prec
 
+def _hurwitz_reflection_fp(ctx, s, a):
+    """Evaluate Hurwitz zeta(s, a) in FPContext for Re(s) < 0 and real a."""
+    negs = -s
+    v = 0.0
+    b = float(a)
+    while b > 1.0:
+        b -= 1.0
+        v -= ctx.power(b, negs)
+    while b <= 0.0:
+        v += ctx.power(b, negs)
+        b += 1.0
+    if b == 1.0 or b == 0.5:
+        try:
+            z = ctx._zeta(s)
+        except NotImplementedError:
+            if ctx.re(s) > -4.0:
+                t = 1.0 - s
+                z = (
+                    2.0
+                    * ctx.exp(ctx.loggamma(t) - t * ctx.ln(2.0 * ctx.pi))
+                    * ctx.cospi(0.5 * t)
+                    * ctx._hurwitz(t, 1.0)
+                )
+            else:
+                z = None
+        if z is not None:
+            return v + (z if b == 1.0 else (ctx.power(2.0, s) - 1.0) * z)
+    if ctx.re(s) > -4.0:
+        raise NotImplementedError
+    t = 1.0 - s
+    if ctx._is_real_type(s):
+        log_pref = ctx.loggamma(t) - t * ctx.ln(2.0 * ctx.pi)
+        pref = 2.0 * ctx.exp(log_pref)
+        total = 0.0
+        max_term = 0.0
+        k = 1
+        while True:
+            kt = k**(-t)
+            term = ctx.cospi(0.5 * t - 2.0 * k * b) * kt
+            total += term
+            aterm = abs(term)
+            if aterm > max_term:
+                max_term = aterm
+            if k >= 2 and max_term > 0.0 and kt <= 1e-17 * max(abs(total), max_term * 1e-16):
+                break
+            k += 1
+            if k > 20000:
+                raise NotImplementedError
+        return v + pref * total
+    base_log = ctx.loggamma(t) - t * ctx.ln(2.0 * ctx.pi)
+    half_ipi_t = 0.5j * ctx.pi * t
+    log_p = base_log - half_ipi_t
+    log_m = base_log + half_ipi_t
+    use_p = log_p.real > -745.0
+    use_m = log_m.real > -745.0
+    if not (use_p or use_m):
+        return v + 0.0j
+    re_t = t.real
+    sp = 0.0j
+    sm = 0.0j
+    k = 1
+    while True:
+        kt = k**(-t)
+        ang = 2.0 * k * b
+        c = ctx.cospi(ang)
+        sn = ctx.sinpi(ang)
+        if use_p:
+            sp += complex(c, sn) * kt
+        if use_m:
+            sm += complex(c, -sn) * kt
+        scale = max(abs(sp) if use_p else 0.0, abs(sm) if use_m else 0.0, 1.0)
+        if k >= 2 and k**(-re_t) <= 1e-17 * scale:
+            break
+        k += 1
+        if k > 20000:
+            raise NotImplementedError
+    res = 0.0j
+    if use_p:
+        res += ctx.exp(log_p) * sp
+    if use_m:
+        res += ctx.exp(log_m) * sm
+    return v + res
+
+
 def _hurwitz_reflection(ctx, s, a, d, atype):
     # TODO: implement for derivatives
     if d != 0:
         raise NotImplementedError
     res = ctx.re(s)
+    if (
+        ctx._fixed_precision
+        and ctx._is_real_type(a)
+        and ctx.isfinite(a)
+        and abs(a) <= 1000.0
+        and (res <= -4.0 or not ctx.isnpint(s))
+    ):
+        return _hurwitz_reflection_fp(ctx, s, a)
     negs = -s
     # Integer reflection formula
     if ctx.isnpint(s):
