@@ -28,7 +28,10 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     if n_isint and n < 0:
         return (-1)**n * ctx.besselj(-n, z, derivative, **kwargs)
     z = ctx.convert(z)
-    M = ctx.mag(z)
+    if z and ctx.isfinite(z):
+        M = ctx.mag(z)
+    else:
+        M = 0
     if derivative:
         d = ctx.convert(derivative)
         # TODO: the integer special-casing shouldn't be necessary.
@@ -47,7 +50,7 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
             v *= ctx.mpf(2)**(-d)
         else:
             def h(n,d):
-                r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+M), -0.25, exact=True)
+                r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+abs(M)), -0.25, exact=True)
                 B = [0.5*(n-d+1), 0.5*(n-d+2)]
                 T = [([2,ctx.pi,z],[d-2*n,0.5,n-d],[],B,[(n+1)*0.5,(n+2)*0.5],B+[n+1],r)]
                 return T
@@ -75,7 +78,7 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
                 ctx.prec += min(3*abs(M), ctx.prec)
                 w = ctx.fmul(z, 0.5, exact=True)
                 def h(n):
-                    r = ctx.fneg(ctx.fmul(w, w, prec=max(0,ctx.prec+M)), exact=True)
+                    r = ctx.fneg(ctx.fmul(w, w, prec=max(0,ctx.prec+abs(M))), exact=True)
                     return [([w], [n], [], [n+1], [], [n+1], r)]
                 v = ctx.hypercomb(h, [n], **kwargs)
             finally:
@@ -109,11 +112,14 @@ def besseli(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
             return 0*(n+z)
         else:
             return ctx.inf+(n+z)
-    M = ctx.mag(z)
+    if ctx.isfinite(z):
+        M = ctx.mag(z)
+    else:
+        M = 0
     if derivative:
         d = ctx.convert(derivative)
         def h(n,d):
-            r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+M), 0.25, exact=True)
+            r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+abs(M)), 0.25, exact=True)
             B = [0.5*(n-d+1), 0.5*(n-d+2), n+1]
             T = [([2,ctx.pi,z],[d-2*n,0.5,n-d],[n+1],B,[(n+1)*0.5,(n+2)*0.5],B,r)]
             return T
@@ -121,7 +127,7 @@ def besseli(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     else:
         def h(n):
             w = ctx.fmul(z, 0.5, exact=True)
-            r = ctx.fmul(w, w, prec=max(0,ctx.prec+M))
+            r = ctx.fmul(w, w, prec=max(0,ctx.prec+abs(M)))
             return [([w], [n], [], [n+1], [], [n+1], r)]
         v = ctx.hypercomb(h, [n], **kwargs)
     return v
@@ -199,7 +205,7 @@ def besselk(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     # Instead represent in terms of 2F0
     else:
         if ctx.isfinite(M):
-            ctx.prec += M
+            ctx.prec += abs(M)
         def h(n):
             return [([ctx.pi/2, z, ctx.exp(-z)], [0.5,-0.5,1], [], [], \
                 [n+0.5, 0.5-n], [], -1/(2*z))]

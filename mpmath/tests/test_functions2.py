@@ -46,6 +46,8 @@ def test_bessel():
     assert besselj(0.25,4).ae(-0.374760630804249715)
     assert besselj(1+2j,3+4j).ae(0.319247428741872131 - 0.669557748880365678j)
     assert (besselj(3, 10**10) * 10**5).ae(0.76765081748139204023)
+    # N[FractionalD[BesselJ[1, x], {x, 1/2}]/.x->10^-20, 17]
+    assert besselj(1, 1e-20, 0.5).ae(5.641895835477563e-11)  # issue 1328
     assert bessely(-0.5, 0) == 0
     assert bessely(0.5, 0) == -inf
     assert bessely(1.5, 0) == -inf
@@ -76,6 +78,7 @@ def test_bessel():
     assert besseli(2,0) == 0
     assert besseli(-1,0) == 0
     assert besseli(-2,0) == 0
+    assert isnan(besseli(2, nan))
     assert besseli(0,0.5).ae(1.0634833707413235193)
     assert besseli(1,0.5).ae(0.25789430539089631636)
     assert besseli(-1,0.5).ae(0.25789430539089631636)
@@ -83,6 +86,8 @@ def test_bessel():
     assert besseli(0,3+4j).ae(-3.3924877882755196097-1.3239458916287264815j)
     assert besseli(0,j).ae(besselj(0,1))
     assert (besseli(3, 10**10) * mpf(10)**(-4342944813)).ae(4.2996028505491271875)
+    # N[FractionalD[BesselI[1, x], {x, 1/2}]/.x->10^-20, 17]
+    assert besseli(1, 1e-20, derivative=0.5).ae(5.641895835477563e-11)
     assert besselk(0,0) == inf
     assert besselk(1,0) == inf
     assert besselk(2,0) == inf
