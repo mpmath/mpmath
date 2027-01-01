@@ -1,4 +1,4 @@
-from .functions import defun, defun_wrapped, defun_static
+from .functions import defun, defun_wrapped
 
 @defun
 def stieltjes(ctx, n, a=1):
@@ -240,7 +240,7 @@ def riemannr(ctx, x):
         k += 1
     return s
 
-@defun_static
+@defun
 def primepi(ctx, x):
     x = int(x)
     if x < 2:
