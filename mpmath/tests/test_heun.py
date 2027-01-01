@@ -99,7 +99,8 @@ def test_elementary_case(dps):
     # These parameters give 2/((1-z)*sqrt(4-z)).
     mp.dps = dps
     args = (4, 2.25, 1.5, 1.5, 0.5, 2)
-    for z in [mpf(1)/5, 1.5+0.5j, -3+2j, 6-1j, -7]:
+    # z = 2 and z = 9 are on the cut [1, inf), before and after a = 4.
+    for z in [mpf(1)/5, 1.5+0.5j, -3+2j, 6-1j, -7, 2, 9]:
         got = heung(*args, z)
         with mp.workdps(dps + 10):
             ref = 2/((1 - z)*sqrt(4 - z))
@@ -174,6 +175,9 @@ def test_polynomial_and_trivial_solutions():
     assert heung(2, 2, -1, 2, 1, -8, z).ae(1 + z)
     for z in [0.25, 1.25+0.25j]:
         assert heung(2, 0, 0, 0.75, 2/3, 0.8, z) == 1
+    # 1 - z/3 is the exact solution, with its zero z = 3 on the branch cut.
+    v = heung(6, -2, -1, 7, 1, 2, 3)
+    assert v == 0 and type(v) is mpc
 
 
 def test_precision_retry():
@@ -213,12 +217,13 @@ def test_exact_zero_near_singular_point_may_not_converge():
 def test_step_below_working_precision_retries():
     # z is closer to the singular point 1 than the first working precision
     # resolves, so a step cannot advance and the precision must increase.
-    with mp.workprec(200):
-        z = 1 - mpf(2)**-88
-    v = heung(4, 2.25, 1.5, 1.5, 0.5, 2, z)
-    with mp.workprec(300):
-        ref = 2/((1 - z)*sqrt(4 - z))
-    assert v.ae(ref)
+    for s in [-1, 1]:  # z = 1 + 2**-88 is on the branch cut
+        with mp.workprec(200):
+            z = 1 + s*mpf(2)**-88
+        v = heung(4, 2.25, 1.5, 1.5, 0.5, 2, z)
+        with mp.workprec(300):
+            ref = 2/((1 - z)*sqrt(4 - z))
+        assert v.ae(ref)
 
 
 # Inputs (a, q, A, B, G, D, z) for the identity tests. Both
@@ -290,10 +295,8 @@ def test_mobius_identity(args, dps):
     (2, 0, 0, 1, -2, 1, 0.5),                 # pole cancels (H = 1), still rejected
     (2, 1, 1, 1, 1, 1, 1),                    # z = 1
     (2, 1, 1, 1, 1, 1, 2),                    # z = a
-    (2, 1, 1, 1, 1, 1, 1.5),                  # on the ray [1, inf), before a
-    (2, 1, 1, 1, 1, 1, 7),
     (-2, 1, 1, 1, 1, 1, -2),
-    (-2, 1, 1, 1, 1, 1, -3),
+    (0.5 + 1j/3, 1, 1, 1, 1, 1, 0.5 + 1j/3),
     (2, 1, 1, 1, 1, 1, inf),
     (2, nan, 1, 1, 1, 1, 0.5),
     (2, 1, 1, 1, 1, inf, 0.5),
@@ -304,17 +307,42 @@ def test_domain_errors(ctx, args):
         ctx.heung(*args)
 
 
-def test_domain_errors_complex_ray():
-    # z = 2*a is exactly on the ray {t*a : t >= 1}.
-    a = 0.5 + 1j/3
-    with pytest.raises(ValueError):
-        heung(a, 1, 1, 1, 1, 1, 2*a)
-    with pytest.raises(ValueError):
-        heung(a, 1, 1, 1, 1, 1, a)
-    # One unit in the last place off the ray is accepted (the unit in the
-    # last place of 2*a.imag = 2/3 is 2**-53).
-    z = mpc(2*a.real, 2*a.imag + mpf(2)**-53)
-    assert abs(heung(a, 1, 1, 1, 1, 1, z)) > 0
+@pytest.mark.parametrize('dps', [15, 50])
+@pytest.mark.parametrize('a', [3, -2, 2 - 1j, 2 + 1j])
+def test_branch_cuts_hypergeometric(a, dps):
+    # On [1, inf), hyp2f1 returns the limit from Im(z) < 0.
+    mp.dps = dps
+    A, B, G = mpf(1)/3, mpf(5)/7, 0.75
+    for t in [1.5, 5]:
+        ref = mp.hyp2f1(A, B, G, t)
+        # z = t on the cut [1, inf), with E = 0 and q = a*A*B (DLMF 31.7.1)
+        assert heung(a, a*A*B, A, B, G, A + B + 1 - G, t).ae(ref)
+        # z = t*a on the cut {t*a}: for D = 0 and q = A*B, the local Heun
+        # function is 2F1(A, B; G; z/a).
+        assert heung(a, A*B, A, B, G, 0, t*a).ae(ref)
+
+
+@pytest.mark.parametrize('a, z', [
+    (2, 1.5),                 # on [1, inf), short of a
+    (0.5, 1.5),               # on both cuts
+    (0.5, 0.75),              # on the cut from a, short of 1
+    (-2, 1.5),
+    (-2, -3),
+    (1j, 2j),
+    (2 - 1j, 3),              # [1, inf) and {t*a}, where the path
+    (2 + 1j, 3 + 1.5j),       # passes between 1 and a
+])
+def test_branch_cuts_limit(a, z):
+    # The value on a cut is the limit of Hl(z*exp(-i*s)) for s -> 0+.
+    v = heung(a, *P_REAL, z)
+    assert type(v) is mpc
+    # Only the value from the side of the limit is close to v.
+    h = 1j/64
+    assert mp.almosteq(heung(a, *P_REAL, z*(1 - h)), v, 0.1)
+    assert not mp.almosteq(heung(a, *P_REAL, z*(1 + h)), v, 0.1)
+    fv = fp.heung(a, *P_REAL, z)
+    assert type(fv) is complex
+    assert fp.almosteq(fv, complex(v), 1e-12)
 
 
 def test_near_pole_G_accepted():
@@ -417,5 +445,6 @@ def test_fp_step_not_resolved():
     # expansion by a third of its distance to 1. The real part of the center
     # stops at 1 - 2**-53, the largest double below 1, because adding 2**-53/3
     # to 1 - 2**-53 rounds back to 1 - 2**-53.
-    with pytest.raises(fp.NoConvergence, match='cannot be resolved'):
-        fp.heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, 1+1e-20j)
+    for z in [1+1e-20j, 1 + 2**-51]:  # the second z is on the branch cut
+        with pytest.raises(fp.NoConvergence, match='cannot be resolved'):
+            fp.heung(2, 1/3, 0.5, 0.75, 2/3, 0.8, z)

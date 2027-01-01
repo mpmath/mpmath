@@ -127,22 +127,21 @@ def _on_ray(ctx, z, b):
 
 
 @defun
-def _heun_evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
-    # Evaluates Hl(z) along the segment 0 -> z at the current ctx.prec (wp)
-    # and returns (Hl(z), scale), where scale is the largest |Hl| or |h*Hl'|
-    # of any series sum on the path. 2**-wp * scale estimates the absolute
-    # rounding noise, without the growth of errors along the path. Returns
-    # None when a step can no longer be resolved at this precision. Raises
-    # NoConvergence when a series needs more than maxterms terms. The segment
-    # from 0 to z never crosses the cuts {t : t >= 1} and {t*a : t >= 1},
-    # because the plane without them is star-shaped about 0.
+def _heun_evaluate(ctx, a, q, alpha, beta, gamma, delta, path, maxterms):
+    # Evaluates Hl(z) at the last point z of path, by continuation from 0
+    # along straight segments through the points of path, at the current
+    # ctx.prec (wp). Returns (Hl(z), scale), where scale is the largest |Hl|
+    # or |h*Hl'| of any series sum on the path. 2**-wp * scale estimates the
+    # absolute rounding noise, without the growth of errors along the path.
+    # Returns None when a step can no longer be resolved at this precision.
+    # Raises NoConvergence when a series needs more than maxterms terms.
     wp = ctx.prec
     eps = ctx.ldexp(ctx.one, -wp)
     epsilon = 1 + alpha + beta - gamma - delta
     nmin = _min_terms(a, q, alpha, beta, gamma, delta, epsilon)
 
     # First step: Maclaurin series.
-    w, h = _next_center(ctx, ctx.zero, z, min(ctx.one, abs(a))/3)
+    w, h = _next_center(ctx, ctx.zero, path[0], min(ctx.one, abs(a))/3)
     terms = _origin_terms(ctx, h, a, q, alpha, beta, gamma, epsilon, delta,
                           maxterms)
     S0, S1 = _series(ctx, terms, 0, ctx.one, ctx.zero, eps, 3, nmin)
@@ -151,35 +150,49 @@ def _heun_evaluate(ctx, a, q, alpha, beta, gamma, delta, z, maxterms):
     Hp = S1/h
 
     # Later steps: Taylor series about the current center.
-    while w != z:
-        d = min(abs(w), abs(w-1), abs(w-a))
-        wn, h = _next_center(ctx, w, z, d/3)
-        if wn == w:
-            return None
-        t1 = Hp*h
-        terms = _ordinary_terms(ctx, w, h, H, t1, a, q, alpha, beta, gamma,
-                                delta, epsilon, maxterms)
-        S0, S1 = _series(ctx, terms, 1, H + t1, t1, eps, 4, nmin)
-        scale = max(scale, abs(S0), abs(S1))
-        w = wn
-        H = S0
-        Hp = S1/h
+    for z in path:
+        while w != z:
+            d = min(abs(w), abs(w-1), abs(w-a))
+            wn, h = _next_center(ctx, w, z, d/3)
+            # Close to a singular point, rounding wn can remove most of the
+            # step, and the loop would not reach z.
+            if wn != z and abs(h) < d/6:
+                return None
+            t1 = Hp*h
+            terms = _ordinary_terms(ctx, w, h, H, t1, a, q, alpha, beta, gamma,
+                                    delta, epsilon, maxterms)
+            S0, S1 = _series(ctx, terms, 1, H + t1, t1, eps, 4, nmin)
+            scale = max(scale, abs(S0), abs(S1))
+            w = wn
+            H = S0
+            Hp = S1/h
     return H, scale
 
 
 @defun
-def _heun_check_cuts(ctx, z, a):
+def _heun_path(ctx, z, a):
+    # Returns the points that _heun_evaluate joins by straight segments,
+    # starting from 0. For z on a cut, the first segment is at the angle
+    # atan(tau) clockwise from z, to pass the singular point where the cut
+    # starts. The other singular point b is at the clockwise angle phi from z.
+    # If phi > 0, the bound atan(tau) <= phi/2 keeps b outside the triangle
+    # between the path and the segment from 0 to z.
     if _on_ray(ctx, z, ctx.one):
-        raise ValueError("heung: z lies on the cut [1, inf)")
-    if _on_ray(ctx, z, a):
-        raise ValueError("heung: z lies on the cut {t*a : t >= 1}")
+        b = a
+    elif _on_ray(ctx, z, a):
+        b = ctx.one
+    else:
+        return (z,)
+    phi = ctx.arg(z/b)
+    tau = ctx.tan(min(phi, ctx.pi/2)/2) if phi > 0 else 1
+    return z*ctx.mpc(1, -tau)/2, z
 
 
 # defun_static and not defun: defun would overwrite FPContext._heunsum when a
 # context is created.
 @defun_static
 def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, maxprec):
-    ctx._heun_check_cuts(z, a)
+    path = ctx._heun_path(z, a)
     prec = ctx.prec
     g = 30
     checkbits = 20
@@ -195,13 +208,13 @@ def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, maxprec):
             raise ctx.NoConvergence("heung: working precision above "
                                     f"maxprec={maxprec} needed")
         with ctx.workprec(wp1):
-            r1 = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta, z,
+            r1 = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta, path,
                                     maxterms)
         r2 = None
         if r1 is not None:
             with ctx.workprec(wp2):
                 r2 = ctx._heun_evaluate(a, q, alpha, beta, gamma, delta,
-                                        z, maxterms)
+                                        path, maxterms)
         if r2 is not None:
             (v1, _), (v2, s2) = r1, r2
             # Both values come from the same path at different
@@ -220,7 +233,7 @@ def _heunsum(ctx, a, q, alpha, beta, gamma, delta, z, maxterms, maxprec):
             # ends in NoConvergence.
             noise = s2*ctx.ldexp(ctx.one, noisebits - wp2)
             if abs(v2) <= noise <= ctx.ldexp(ctx.one, -(2*prec + 40)):
-                v2 = ctx.zero
+                v2 = ctx.mpc(0) if isinstance(v2, ctx.mpc) else ctx.zero
                 break
         g *= 2
     return +v2
@@ -247,14 +260,17 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     origin to `z` along the straight segment, in the plane cut along the two
     rays
     `\{t : t \in \mathbb{R}, t \ge 1\}` and
-    `\{t a : t \in \mathbb{R}, t \ge 1\}`.
+    `\{t a : t \in \mathbb{R}, t \ge 1\}`. For `z` on one of these branch
+    cuts, the value is the limit of `H_\ell(a, q; \alpha, \beta, \gamma,
+    \delta; z e^{-is})` for `s \to 0^+`, and it is returned as a complex
+    number also for real arguments. On `[1, \infty)` this is the limit from
+    `\operatorname{Im} z < 0`, as for :func:`~mpmath.hyp2f1`.
 
     A ``ValueError`` is raised if `a` is 0 or 1, if `\gamma` is a
     nonpositive integer (the solution at the origin is then not defined by
-    this normalization), if any argument is infinite or NaN, or if `z` lies
-    exactly on one of the two cuts, including their endpoints `1` and `a`.
-    The test for the cuts is exact: a point one unit in the last place away
-    from a cut is accepted. Evaluation very close to a cut can be slow.
+    this normalization), if any argument is infinite or NaN, or if `z` is one
+    of the singular points `1` and `a`. Evaluation can be slow for `z` very
+    close to a branch cut.
 
     The keyword arguments *maxprec* (largest working precision in bits) and
     *maxterms* (largest term index in one series) limit the work, and
@@ -302,6 +318,13 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
         >>> hyp2f1(A, B, G, 0.3)
         1.11963268820494
 
+    The same functions on the branch cut `[1, \infty)`::
+
+        >>> heung(a, a*A*B, A, B, G, A+B+1-G, 1.5)
+        (0.697911412117495 - 1.06005763003095j)
+        >>> hyp2f1(A, B, G, 1.5)
+        (0.697911412117495 - 1.06005763003095j)
+
     The second solution at the origin, `z^{1-\gamma} H_\ell(a, q +
     (1-\gamma)(\epsilon + a\delta); \alpha+1-\gamma, \beta+1-\gamma, 2-\gamma,
     \delta; z)` (DLMF 31.3.5), is also available through ``heung``::
@@ -320,12 +343,14 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
     The power series at the origin is used for `|z| \le \min(1, |a|)/3`.
     Farther out, the solution is continued with Taylor series about points on
     the segment from 0 to `z`, each step at most one third of the distance to
-    the nearest singular point. Cancellation in these sums can lose many
-    bits, for large parameters or for a path that passes close to a singular
-    point. In the ``mp`` context the working precision is therefore increased
-    automatically until two evaluations at different precisions agree, or
-    until the value is within an estimate of the rounding noise and that
-    estimate is below `2^{-(2p+40)}`, where `p` is the precision in bits.
+    the nearest singular point. For `z` on a branch cut, this segment contains
+    a singular point and is replaced by two segments that pass that point on
+    the side from which the limit is taken. Cancellation in these sums can
+    lose many bits, for large parameters or for a path that passes close to a
+    singular point. In the ``mp`` context the working precision is therefore
+    increased automatically until two evaluations at different precisions
+    agree, or until the value is within an estimate of the rounding noise and
+    that estimate is below `2^{-(2p+40)}`, where `p` is the precision in bits.
 
     Hence a true value whose absolute size is below about `2^{-(2p+40)}` may
     be returned as exactly zero, because it cannot be told apart from
@@ -362,9 +387,12 @@ def heung(ctx, a, q, alpha, beta, gamma, delta, z, *, maxprec=None,
         raise ValueError("heung: a must differ from 0 and 1")
     if ctx.isnpint(gamma):
         raise ValueError("heung: gamma must not be a nonpositive integer")
+    if z == 1 or z == a:
+        raise ValueError("heung: z must differ from 1 and a")
 
-    # Computation stays real when every argument is real. The result type is
-    # mpc whenever any argument is an mpc, even with zero imaginary part.
+    # Off the cuts, computation stays real when every argument is real. The
+    # result type is mpc whenever any argument is an mpc, even with zero
+    # imaginary part, and whenever z is on a cut.
     cplx = any(isinstance(x, ctx.mpc) for x in args)
     if not cplx or all(x.imag == 0 for x in args):
         a, q, alpha, beta, gamma, delta, z = [x.real for x in args]
