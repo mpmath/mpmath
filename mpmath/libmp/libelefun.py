@@ -319,6 +319,9 @@ def mpf_pow(s, t, prec, rnd=round_down):
     tsign, tman, texp, tbc = t
     if ssign and texp < 0:
         raise ComplexResult("negative number raised to a fractional power")
+    if s == fzero and tsign:
+        # General formula can't handle this as mpf_ln() returns fninf for fzero.
+        raise ZeroDivisionError
     if texp >= 0:
         return mpf_pow_int(s, (-1)**tsign * (tman<<texp), prec, rnd)
     # s**(n/2) = sqrt(s)**n

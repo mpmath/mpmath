@@ -15,10 +15,10 @@ from .libintmath import giant_steps, lshift, rshift
 from .libmpf import (ComplexResult, fhalf, finf, fnan, fninf, fnone, fone,
                      from_float, from_int, from_man_exp, ftwo, fzero, mpf_abs,
                      mpf_add, mpf_ceil, mpf_div, mpf_floor, mpf_frac, mpf_hash,
-                     mpf_hypot, mpf_mul, mpf_mul_int, mpf_neg, mpf_nint,
-                     mpf_pos, mpf_rdiv_int, mpf_shift, mpf_sqrt, mpf_sub,
-                     normalize, reciprocal_rnd, round_down, round_floor,
-                     to_fixed, to_float, to_int, to_str)
+                     mpf_hypot, mpf_lt, mpf_mul, mpf_mul_int, mpf_neg,
+                     mpf_nint, mpf_pos, mpf_rdiv_int, mpf_shift, mpf_sqrt,
+                     mpf_sub, normalize, reciprocal_rnd, round_down,
+                     round_floor, to_fixed, to_float, to_int, to_str)
 
 
 # An mpc value is a (real, imag) tuple
@@ -235,6 +235,8 @@ def _mpc_log_mag(z):
     return (abs(m)+1).bit_length() + 2
 
 def mpc_pow(z, w, prec, rnd=round_down):
+    if z == mpc_zero and w[1] != fzero:
+        raise ZeroDivisionError
     if w[1] == fzero:
         return mpc_pow_mpf(z, w[0], prec, rnd)
     # The error of log(z) is multiplied by w, so add the bits of w*log(z)
@@ -243,6 +245,8 @@ def mpc_pow(z, w, prec, rnd=round_down):
 
 def mpc_pow_mpf(z, p, prec, rnd=round_down):
     psign, pman, pexp, pbc = p
+    if z == mpc_zero and mpf_lt(p, fzero):
+        raise ZeroDivisionError
     if pexp >= 0:
         return mpc_pow_int(z, (-1)**psign * (pman<<pexp), prec, rnd)
     if pexp == -1:

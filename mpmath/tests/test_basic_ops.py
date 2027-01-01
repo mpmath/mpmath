@@ -127,7 +127,23 @@ def test_pow():
     assert nan ** mpf(0) == mpf(1)
     assert mpc(1, -inf)**3 == mpc(-inf, inf)
     assert mpc(1, -inf)**4 == mpc(inf, inf)
+    # issue 1331
+    pytest.raises(ZeroDivisionError, lambda: mpf(0) ** mpf(-1.25))
+    pytest.raises(ZeroDivisionError, lambda: mpc(0) ** mpc(1j))
+    pytest.raises(ZeroDivisionError, lambda: mpc(0) ** mpc(-1.25))
 
+def test_issue_1331():
+    mp.prec = 100
+    e = mpf('-0.5000000000000000001')
+    pytest.raises(ZeroDivisionError, lambda: 0.0**e)
+    pytest.raises(ZeroDivisionError, lambda: 0.0**+e)
+    pytest.raises(ZeroDivisionError, lambda: 0j**e)
+    pytest.raises(ZeroDivisionError, lambda: 0j**+e)
+    mp.prec = 53
+    pytest.raises(ZeroDivisionError, lambda: 0.0**e)
+    pytest.raises(ZeroDivisionError, lambda: 0.0**+e)
+    pytest.raises(ZeroDivisionError, lambda: 0j**e)
+    pytest.raises(ZeroDivisionError, lambda: 0j**+e)
 
 def test_mixed_misc():
     assert 1 + mpf(3) == mpf(3) + 1 == 4
