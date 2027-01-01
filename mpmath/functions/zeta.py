@@ -291,7 +291,6 @@ def primezeta(ctx, s):
                 t = u*ctx.ln(ctx.zeta(k*s))/k
                 if not t:
                     return
-                #print ctx.prec, ctx.nstr(t)
                 ctx.prec = orig
                 yield t
     return ctx.sum_accurately(terms)
@@ -577,11 +576,9 @@ def zeta(ctx, s, a=1, derivative=0, method=None, *, prec=None,
         #if (im < prec or method == 'borwein') and not derivative:
         #    try:
         #        if verbose:
-        #            print "zeta: Attempting to use the Borwein algorithm"
         #        return ctx._zeta(s, **kwargs)
         #    except NotImplementedError:
         #        if verbose:
-        #            print "zeta: Could not use the Borwein algorithm"
         #        pass
         if abs(im) > 500*prec and 10*re < prec and derivative <= 4 or \
             method == 'riemann-siegel':
@@ -818,7 +815,6 @@ def _zetasum(ctx, s, a, n, derivatives=[0], reflect=False):
     derivatives (which should consist of either a single element
     or a range 0,1,...r). If reflect=False, the ydks are not computed.
     """
-    #print "zetasum", s, a, n
     # don't use the fixed-point code if there are large exponentials
     if abs(ctx.re(s)) < 0.5 * ctx.prec:
         try:

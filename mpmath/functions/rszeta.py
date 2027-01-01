@@ -830,7 +830,6 @@ def Rzeta_set(ctx, s, derivatives=[0]):
     #  (II, Section 3.3 condition (22) ). Also we have added
     #  an additional technical  condition in Section 3.17 Proposition 17
     if ((3*L >= 2*a*a/25.) or (3*L+2+sigma<0) or (abs(sigma)> a/2.)):
-        #print 'Error Riemann-Siegel can not compute with such precision'
         ctx.prec = wpinitial
         raise NotImplementedError("Riemann-Siegel can not compute with such precision")
 

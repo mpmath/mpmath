@@ -142,12 +142,10 @@ def barnesg(ctx, z):
     for k in range(1, N+1):
         t = ctx.bernoulli(2*k+2) / (4*k*(k+1)*z2k)
         if abs(t) < ctx.eps:
-            #print k, N      # check how many terms were needed
             break
         z2k *= z2
         s += t
     #if k == N:
-    #    print "warning: series for barnesg failed to converge", ctx.dps
     return G*ctx.exp(s)
 
 @defun

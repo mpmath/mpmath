@@ -1768,7 +1768,6 @@ def fold_finite(ctx, f, intervals):
                 args[dim] = ctx.mpf(x)
             s += f(*args)
         return s
-    #print "Folded finite", indices
     return g
 
 # Standardize each interval to [0,inf]
@@ -1798,7 +1797,6 @@ def standardize_infinite(ctx, f, intervals):
             args = list(args)
             args[dim] += a
             return f(*args)
-    #print "Standardized infinity along dimension", dim, a, b
     return standardize_infinite(ctx, g, intervals[:-1])
 
 def fold_infinite(ctx, f, intervals):
@@ -1822,7 +1820,6 @@ def fold_infinite(ctx, f, intervals):
             args[dim2] = ctx.mpf(y)
             s += f(*args)
         return s
-    #print "Folded infinite from", len(intervals), "to", (len(intervals)-1)
     return fold_infinite(ctx, g, intervals[:-1])
 
 @defun

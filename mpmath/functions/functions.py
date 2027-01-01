@@ -653,7 +653,6 @@ def cyclotomic(ctx, n, z):
                 elif w == -1:
                     b_prod *= d
                     num_poles += 1
-    #print n, num_zeros, num_poles
     if num_zeros:
         if num_zeros > num_poles:
             p *= 0

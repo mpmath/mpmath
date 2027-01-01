@@ -1360,7 +1360,6 @@ def test_lambertw_hard():
             type_ok = isinstance(x, mpf)
         real_ok = abs(x.real-y.real) <= abs(y.real)*8*eps
         imag_ok = abs(x.imag-y.imag) <= abs(y.imag)*8*eps
-        #print x, y, abs(x.real-y.real), abs(x.imag-y.imag)
         return real_ok and imag_ok
     # Evaluation near 0
     mp.dps = 15

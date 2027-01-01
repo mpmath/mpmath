@@ -107,7 +107,6 @@ def khinchin_fixed(prec):
         if term < 100:
             break
         #if not n % 10:
-        #    print n, math.log(int(abs(term)))
         s += term
         t += ONE//(2*n+1) - ONE//(2*n)
         n += 1
@@ -165,7 +164,6 @@ def glaisher_fixed(prec):
     # Euler-Maclaurin, step 1: sum log(k)/k**2 for k from 2 to N-1
     s = MPZ_ZERO
     for k in range(2, N):
-        #print k, N
         s += log_int_fixed(k, wp) // k**2
     logN = log_int_fixed(N, wp)
     #logN = to_fixed(mpf_ln(from_int(N), wp+20), wp)
@@ -191,7 +189,6 @@ def glaisher_fixed(prec):
         if abs(term) < 100:
             break
         #if not k % 10:
-        #    print k, math.log(int(abs(term)), 10)
         s -= term
         # Advance derivative twice
         a, b, pN, j = b-a*j, -j*b, pN*N, j+1
@@ -311,7 +308,6 @@ def twinprime_fixed(prec):
         if mpf_pos(a, prec+10, 'n') == fone:
             break
         #from libmpf import to_str
-        #print n, to_str(mpf_sub(fone, a), 6)
         res = mpf_mul(res, a, wp)
         n += 1
     res = mpf_mul(res, from_int(3*15*35), wp)
@@ -419,7 +415,6 @@ def mpf_bernoulli(n, prec, rnd=round_down, plus=False):
         m, bin, bin1 = state = [2, MPZ(10), MPZ_ONE]
         bernoulli_cache[wp] = (numbers, state)
     while m <= n:
-        #print m
         case = m % 6
         # Accurately estimate size of B_m so we can use
         # fixed point math without using too much precision
@@ -895,7 +890,6 @@ def mpc_psi(m, z, prec, rnd=round_down):
         szterm = mpc_abs(term, 10)
         if k > 2 and mpf_le(szterm, eps):
             break
-        #print k, to_str(szterm, 10), to_str(eps, 10)
         a *= (m+2*k)*(m+2*k+1)
         b *= (2*k+1)*(2*k+2)
         k += 1
@@ -1005,7 +999,6 @@ def mpf_zeta_int(s, prec, rnd=round_down):
             if needed_terms < int(wp/2.54 + 5) / 10:
                 t = fone
                 for k in list_primes(needed_terms):
-                    #print k, needed_terms
                     powprec = int(wp - s*math.log(k,2))
                     if powprec < 2:
                         break
