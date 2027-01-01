@@ -61,7 +61,9 @@ def erfc(ctx, z):
 
 @defun
 def square_exp_arg(ctx, z, mult=1, reciprocal=False):
-    prec = ctx.prec*4+20
+    # the square goes into exp(), whose relative error is the absolute error
+    # of its argument, so it needs about 2*mag(z) bits more than the result
+    prec = ctx.prec*4+20 + max(0, 2*abs(ctx.mag(z)) - 3*ctx.prec)
     if reciprocal:
         z2 = ctx.fmul(z, z, prec=prec)
         z2 = ctx.fdiv(ctx.one, z2, prec=prec)
@@ -128,6 +130,7 @@ def ncdf(ctx, x, mu=0, sigma=1):
 
 @defun_wrapped
 def betainc(ctx, a, b, x1=0, x2=1, regularized=False):
+    ctx._check_exact(a, b)
     if x1 == x2:
         v = ctx.zero
     elif not a and (not x1 or not x2):
@@ -142,6 +145,8 @@ def betainc(ctx, a, b, x1=0, x2=1, regularized=False):
         if m <= 0:
             if d < -ctx.prec:
                 h = +ctx.eps
+                # Always sets ctx._rounded (if supported), as a+h isn't exact
+                ctx._check_exact(h)
                 ctx.prec *= 2
                 a += h
             elif d < -4:
@@ -239,6 +244,7 @@ def upper_gamma(ctx, z, a, regularized=False):
     # Use 2F0 series when possible; fall back to lower gamma representation
     try:
         def h(z):
+            ctx._check_exact(z, inverse=a)
             r = z-1
             return [([ctx.exp(nega), a], [1, r], [], G, [1, -r], [], 1/nega)]
         return ctx.hypercomb(h, [z], force_series=True)
@@ -297,7 +303,9 @@ def expint(ctx, n, z):
         return ctx.exp(-z)/z
     if n == -1:
         return ctx.exp(-z)*(z+1)/z**2
-    return z**(n-1) * ctx.upper_gamma(1-n, z)
+    # n-1 and 1-n exactly: rounded, a huge order would change, and the
+    # result with it by a factor of about z
+    return z**ctx.fsub(n, 1, exact=True) * ctx.upper_gamma(ctx.fsub(1, n, exact=True), z)
 
 @defun_wrapped
 def li(ctx, z, offset=False):

@@ -1217,13 +1217,17 @@ class PythonMPContext:
         if wrap:
             def f_wrapped(ctx, *args, **kwargs):
                 convert = ctx.convert
-                args = [convert(a) for a in args]
                 prec = ctx.prec
+                rounded = ctx._rounded
                 try:
+                    ctx._rounded |= ctx._rounds_fraction(*args,
+                                                         *kwargs.values())
+                    args = [convert(a) for a in args]
                     ctx.prec += 10
                     retval = f(ctx, *args, **kwargs)
                 finally:
                     ctx.prec = prec
+                    ctx._rounded = rounded
                 return +retval
         else:
             f_wrapped = f

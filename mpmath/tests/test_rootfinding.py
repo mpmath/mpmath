@@ -108,6 +108,13 @@ def test_mnewton():
                  d2f=lambda x: polyval([6, 6], x))
     assert abs(f(x)) < 1000*eps
 
+def test_issue_1306():
+    f = lambda x: (x - 1)**2
+    d2f = lambda x: 2
+    assert findroot(f, 0.0, solver='mnewton', d2f=d2f).ae(1)
+    assert findroot(lambda x: x**3 - 2, 1.5, solver='halley',
+                    d2f=lambda x: 6*x).ae(mp.root(2, 3))
+
 def test_anewton():
     f = lambda x: (x - 2)**100
     x = findroot(f, 1., solver=ANewton)

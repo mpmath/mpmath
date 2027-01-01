@@ -3041,7 +3041,9 @@ base parameters ``params`` as input and returns `N` tuples
 ``(w, c, alpha, beta, a, b, z)``, where the coefficients ``w``, ``c``,
 gamma factors ``alpha``, ``beta``, and hypergeometric coefficients
 ``a``, ``b`` each should be lists of numbers, and ``z`` should be a single
-number.
+number. Numbers used by the function, whose sums don't fit in the working
+precision, should be given in ``params``: else a terminating series could
+vanish due to rounding.
 
 **Examples**
 

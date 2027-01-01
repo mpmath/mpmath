@@ -97,6 +97,83 @@ def defun(f):
     SpecialFunctions.defined_functions[f.__name__] = f, False
     return f
 
+def restores_rounded(f):
+    """Restore ctx._rounded after calls of f, so f can set it."""
+    @wraps(f)
+    def f_restored(ctx, *args, **kwargs):
+        rounded = ctx._rounded
+        try:
+            return f(ctx, *args, **kwargs)
+        finally:
+            ctx._rounded = rounded
+    return f_restored
+
+def retry_rounded(f):
+    """
+    Let f use the exact value of ctx._half_shift().  This is useless, if the
+    result depends on rounding of other parameters; then retry with a higher
+    precision, to have them exact as well.  If this fails or if f requires
+    more than maxprec bits (e.g. near a singularity), use a rounded value.
+    The last resort is the precision suggested by hypsum().
+    """
+    # The mathematical arguments, the last one is for _half_shift()
+    names = [p.name for p in signature(f).parameters.values()
+             if p.default is p.empty][1:]
+    @wraps(f)
+    def f_retried(ctx, *args, **kwargs):
+        errors = ctx.NoConvergence, ValueError
+        prec, rounded, limit = ctx.prec, ctx._rounded, ctx._prec_limit
+        state = ctx._shift_state, ctx._shift_prec
+
+        def retry(wp):
+            # Return None on failure
+            wp = min(wp, maxprec - 10, prec + 1500)
+            if wp <= prec:
+                return
+            ctx.prec, ctx._rounded = wp, False
+            ctx._shift_state, ctx._shift_prec = ctx._SHIFT_EXACT, prec - 10
+            # Gamma functions are slow for a higher precision
+            ctx._prec_limit = min(maxprec, prec + 3000)
+            try:
+                return f(ctx, *args, **{**kwargs, 'maxprec': maxprec})
+            except errors:
+                pass
+            finally:
+                ctx.prec, ctx._prec_limit = prec, limit
+
+        ctx._shift_state, ctx._shift_prec = ctx._SHIFT_EXACT, prec - 10
+        try:
+            return f(ctx, *args, **kwargs)
+        except errors:
+            if ctx._shift_state not in (ctx._SHIFT_LONG, ctx._SHIFT_FAILED):
+                raise
+            maxprec = (kwargs.get('maxprec')
+                       or ctx._default_hyper_maxprec(prec))
+            exact = suggested = 0
+            if ctx._shift_state == ctx._SHIFT_FAILED and not rounded:
+                values = [*args, *map(kwargs.get, names[len(args):])]
+                exact = ctx._exact_prec(*values[:len(names) - 1])
+                if not ctx._rounds_fraction(*values):
+                    suggested = ctx._shift_prec
+            v = retry(exact)
+            if v is None:
+                ctx._shift_state = ctx._SHIFT_ROUNDED
+                try:
+                    v = f(ctx, *args, **kwargs)
+                except errors:
+                    v = retry(suggested)
+                    if v is None:
+                        raise
+                # Here the function was evaluated at a singularity
+                if ((not v and not kwargs.get('zeroprec'))
+                        or not ctx.isfinite(v)):
+                    raise
+            return +v
+        finally:
+            ctx.prec, ctx._rounded, ctx._prec_limit = prec, rounded, limit
+            ctx._shift_state, ctx._shift_prec = state
+    return f_retried
+
 def ctx_lru_cache(maxsize):
     """Mark a context function for per-context LRU caching."""
     def decorator(f):

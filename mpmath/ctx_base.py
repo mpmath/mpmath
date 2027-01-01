@@ -60,6 +60,42 @@ class StandardBaseContext(Context,
     # XXX
     verbose = False
 
+    # True if hypsum() can sum a terminating series exactly
+    _exact_hypsum = False
+
+    # Like prec, this is part of the state: true if the arguments of a
+    # hypergeometric series could be rounded, i.e. if a vanishing sum
+    # doesn't prove that the function is zero.  Only used by mp.hypsum().
+    # Any function, which rounds its arguments before calling hypsum(), has
+    # to use _check_exact() or _rounds_fraction() first.
+    _rounded = False
+
+    # States of retry_rounded():
+    # * EXACT: _half_shift() returns exact values
+    # * LONG: same, and one of them had more than prec bits
+    # * ROUNDED: _half_shift() has to round (also outside of retry_rounded())
+    # * FAILED: hypsum() failed in one of the first two states, as rounding of
+    #   parameters left less than _shift_prec correct bits.  Now _shift_prec
+    #   is the precision, which should be enough.
+    _SHIFT_EXACT, _SHIFT_LONG, _SHIFT_ROUNDED, _SHIFT_FAILED = range(4)
+    _shift_state = _SHIFT_ROUNDED
+    _shift_prec = 0
+
+    # False if _hyp_borel() shouldn't use quadrature, see hypercomb()
+    _borel_quad = True
+
+    # If set, hypercomb() fails instead of using more bits, see retry_rounded()
+    _prec_limit = None
+
+    def _check_exact(ctx, *terms, inverse=None):
+        pass
+
+    def _rounds_fraction(ctx, *args, params=()):
+        return False
+
+    def _half_shift(ctx, x, maxprec, sign=-1):
+        return (1 - x if sign < 0 else x + 1)*0.5
+
     def warn(ctx, msg):
         print("Warning:", msg)
 

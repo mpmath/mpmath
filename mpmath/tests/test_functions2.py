@@ -1,25 +1,26 @@
-import itertools
+import platform
+import sys
+from fractions import Fraction
 
 import pytest
 
 from mpmath import (agm, airyai, airyaizero, airybi, airybizero, appellf1, bei,
                     ber, besseli, besselj, besseljzero, besselk, bessely,
-                    besselyzero, betainc, chebyt, chebyu, chi, ci, clsin,
-                    convert, coulombg, e, e1, ei, ellipe, ellipk, eps, erf,
-                    erfc, erfi, erfinv, exp, expint, extradps, fadd, fmul,
-                    foxh, fp, fraction, fresnelc, fresnels, fsub, fsum, gamma,
-                    gammainc, gegenbauer, hankel1, hankel2, harmonic, hermite,
-                    hyp0f1, hyp1f1, hyp1f2, hyp2f0, hyp2f1, hyp2f2, hyp2f3,
-                    hyper, hypercomb, hyperu, inf, isnan, j, j0, j1, jacobi,
-                    kei, ker, laguerre, lambertw, ldexp, legendre, legenp,
-                    legenq, lerchphi, li, log, lower_gamma, meijerg, mp, mpc,
-                    mpf, nan, ncdf, npdf, nthroot, pi, polylog, qp, quadts,
-                    shi, si, spherharm, spherical_in, spherical_jn,
-                    spherical_kn, spherical_yn, sqrt, struveh, struvel,
-                    upper_gamma, whitm, whitw, zeta)
-from mpmath.libmp import (BACKEND, NoConvergence, fone, from_rational, fzero,
-                          libhyper)
-from mpmath.libmp.backend import MPQ
+                    besselyzero, betainc, bihyper, chebyt, chebyu, chi, ci,
+                    clsin, convert, coulombf, coulombg, e, e1, ei, ellipe,
+                    ellipk, eps, erf, erfc, erfi, erfinv, exp, expint,
+                    extradps, fadd, fmul, foxh, fp, fraction, fresnelc,
+                    fresnels, fsub, fsum, gamma, gammainc, gegenbauer, hankel1,
+                    hankel2, harmonic, hermite, hyp0f1, hyp1f1, hyp1f2, hyp2f0,
+                    hyp2f1, hyp2f2, hyp2f3, hyper, hypercomb, hyperu, inf,
+                    isnan, j, j0, j1, jacobi, kei, ker, laguerre, lambertw,
+                    ldexp, legendre, legenp, legenq, lerchphi, li, log,
+                    lower_gamma, meijerg, mp, mpc, mpf, nan, ncdf, npdf,
+                    nthroot, pcfd, pcfu, pcfv, pi, polylog, qp, quadts, shi,
+                    si, spherharm, spherical_in, spherical_jn, spherical_kn,
+                    spherical_yn, sqrt, struveh, struvel, upper_gamma, whitm,
+                    whitw, zeta)
+from mpmath.libmp import BACKEND, NoConvergence
 
 
 def ae(x, y, tol=1e-12):
@@ -289,6 +290,38 @@ def test_elliptic_integrals():
     v = ellipe(pi)
     assert v.real.ae('0.4632848917264710404078033487934663562998345622611263332')
     assert v.imag.ae('1.0637961621753130852473300451583414489944099504180510966')
+
+def test_expint_huge_order():
+    # n-1 and 1-n were rounded, which changes an order beyond 2**prec
+    cases = [(-7.33397698935e+22, 5.85081533696e+13), (-1e20, 1e10),
+             (-1e30, 2), (1e20 + 2**14, 3)]
+    for n, z in cases:
+        y = expint(n, z)
+        with mp.workprec(400):
+            assert abs(y - expint(n, z)) <= abs(expint(n, z))*2**-50
+
+def test_erf_huge_argument():
+    # z**2 was rounded to 4*prec+20 bits before going into exp()
+    cases = [(erf, 0.5+1e100j), (erf, 1+7.25e55j),
+             (erfc, 1e50+3j), (erfi, 1e80+1j),
+             (erfi, -5.7e48-33601.8j)]
+    for f, z in cases:
+        y = f(z)
+        with mp.workprec(600):
+            assert abs(y - f(z)) <= abs(f(z))*2**-50
+
+def test_ellipe_near_one():
+    # the finite difference for K' straddled the singularity of K at m = 1
+    cases = [1 - 2**-40, 1 + 2**-40, 1 - 2**-200,
+             1+1e-30j, 1-3.33e-57j, 1 + mpf(2)**-40+1e-20j,
+             1+2**-1000*1j]
+    for m in cases:
+        y = ellipe(m)
+        with mp.workprec(300):
+            z = ellipe(m)
+            assert abs(y - z) <= abs(z)*2**-50
+    assert ellipe(1+1e-30j).ae(1)
+    assert ellipe(1 - 2**-40).ae(1.000000000006707)
 
 def test_exp_integrals():
     x = +e
@@ -1501,6 +1534,8 @@ def test_issue_633():
         assert appellf1(1, 1, 1, 4, z, z).ae(6*(1-z)*log(1-z)/z**3 + (6-3*z)/z**2)
     z = 0.5+0.5j
     assert appellf1(0.5, 0.25, 0.75, 1, z, z).ae((1-z)**-0.5)
+    # Analytic continuation, equal to hyp2f1(0.5, 0.25, 0.75, 1/7)/sqrt(3.5)
+    assert appellf1(0.5, 0.25, 0.5, 0.75, -2, -2.5).ae(0.548329683268301)
 
 def test_coulomb():
     # Note: most tests are doctests
@@ -1534,191 +1569,6 @@ def test_hyper_param_accuracy():
     (hyp1f1(-5000, 1500, 100)*10**185).ae(9.1501213424563944311)
     assert hyp0f1(fadd(-20,'1e-100',exact=True), 0.25).ae(1.85014429040102783e+49)
     assert hyp0f1((-20*10**100+1, 10**100), 0.25).ae(1.85014429040102783e+49)
-
-def test_issue_1128():
-    # issue 1128
-    half = 0.5
-    for n, x in [(2, half), (2, -half), (5, half), (101, half), (299, half)]:
-        v = chebyu(n, x)
-        assert v == 0 and type(v) is mpf
-    assert gegenbauer(2, 1, half) == 0
-    assert hyp2f1(-2, 4, 1.5, 0.25) == 0
-    assert hyp2f1(-2, 4, 1.5, 0.25, zeroprec=500) == 0
-    assert hyp2f1(-5, 10, 3, half) == 0
-    assert hyp2f1(-5, 10, 3, half, zeroprec=500) == 0
-    for dps in [5, 50, 500]:
-        mp.dps = dps
-        assert chebyu(5, half) == 0
-        assert hyp2f1(-5, 10, 3, half) == 0
-
-def test_hyper_terminating_zero_complex():
-    v = chebyu(2, 0.5+0j)
-    assert v == 0 and type(v) is mpc
-    # 2F0(-2,1,z) = 1 - 2*z + 2*z**2 = 2*(z-(1+j)/2)*(z-(1-j)/2)
-    z = mpc(0.5, 0.5)
-    v = hyp2f0(-2, 1, z)
-    assert v == 0 and type(v) is mpc
-    for n in [15, 40, 200]:
-        h = ldexp(1, -n)
-        v = hyp2f0(-2, 1, fadd(z, h, exact=True))
-        assert v == mpc(2*h**2, 2*h)
-    # Complex parameters
-    v = hyp1f1(-1, 1+j, 1+j)  # 1 - z/b
-    assert v == 0 and type(v) is mpc
-    v = hyp2f0(-1, 1+j, 0.5-0.5j)  # 1 - a*z
-    assert v == 0 and type(v) is mpc
-    v = mp.hypsum(2, 0, ('Z', 'C'), [-1, mpc(2, 0)], mpf('0.5'))
-    assert v == 0 and type(v) is mpc
-
-def test_hyper_terminating_near_zero():
-    # 2F1(-2,4,3/2,1/4+h) = 8*h*(2*h-1)/3
-    for n in [30, 100, 1000]:
-        z = fadd(0.25, ldexp(1, -n), exact=True)
-        p, q = 8*(2 - 2**n), 3*4**n
-        v = hyp2f1(-2, 4, 1.5, z)
-        assert v != 0
-        assert v._mpf_ == from_rational(p, q, 53, 'n')
-    # U_2(1/2-h) = 4*h*(h-1)
-    h = ldexp(1, -30)
-    assert chebyu(2, 0.5-h).ae(4*h*(h-1), rel_eps=4*eps, abs_eps=0)
-    # Too expensive for exact arithmetic
-    v = hyp2f1(10, -900, 10.5, 0.99)
-    assert v != 0
-    assert v.ae('1.9185370579660768203e-24', rel_eps=4*eps, abs_eps=0)
-    with mp.workdps(60):
-        ref = hyp2f1(10, -900, 10.5, 0.99)
-    assert v.ae(ref, rel_eps=4*eps, abs_eps=0)
-    key = 2, 1, ('Z', 'Z', 'Q'), 'R'
-    coeffs = [10, -900, MPQ(21, 2)]
-    assert libhyper.hypsum_terminating_exact(key, coeffs, mpf('0.99')._mpf_, 53, 'n') is None
-
-def test_hyper_terminating_rounding():
-    # 2F1(-2,4,3/2,1/4+h) = 8*h*(2*h-1)/3
-    z = 0.25 + ldexp(1, -30)
-    p, q = 8*(2 - 2**30), 3*4**30
-    res = {}
-    for rnd in 'nfcdu':
-        mp.rounding = rnd
-        res[rnd] = hyp2f1(-2, 4, 1.5, z)
-        assert res[rnd]._mpf_ == from_rational(p, q, 53, rnd)
-    assert res['f'] == res['u'] < res['c'] == res['d'] < 0
-    assert res['n'] in (res['f'], res['c'])
-    # 1F1(-1,3,1+j) = (2-j)/3
-    key = 1, 1, ('Z', 'Z'), 'C'
-    for rnd in 'nfcdu':
-        v = libhyper.hypsum_terminating_exact(key, [-1, 3], (fone, fone), 53, rnd)
-        assert v == (from_rational(2, 3, 53, rnd), from_rational(-1, 3, 53, rnd))
-
-def test_hyper_terminating_regular():
-    # No cancellation
-    assert chebyu(5, 1) == 6
-    assert chebyu(5, inf) == inf
-    assert chebyu(300, 0.5) == 1
-    # Limit for the degree: 1F0(-n,z) = (1-z)**n
-    assert mp.hypsum(1, 0, ('Z',), [-1024], mpf(1)) == 0
-    pytest.raises(NoConvergence, lambda: mp.hypsum(1, 0, ('Z',), [-1025], mpf(1)))
-    pytest.raises(NoConvergence, lambda: chebyt(10**6, 1j))
-    # Explicit limit for the number of terms
-    args = 2, 1, ('Z', 'Z', 'Z'), [-5, 10, 3], mpf('0.5')
-    assert mp.hypsum(*args, maxterms=5) == 0
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxterms=4))
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxterms=1))
-    pytest.raises(NoConvergence, lambda: hyp2f1(-5, 10, 3, 0.5, maxterms=1,
-                                                force_series=True))
-
-def test_hyper_terminating_param_types():
-    types = [('Z', int), ('Q', MPQ), ('R', mpf), ('C', mpc)]
-    exact = libhyper.hypsum_terminating_exact
-    for (ta, a), (tb, b) in itertools.product(types, repeat=2):
-        flags = ta, tb
-        key = 1, 1, flags, 'R'
-        def raw(x):
-            return (mpf(x)._mpf_, fzero) if 'C' in flags else mpf(x)._mpf_
-        # Pole before the series terminates
-        assert exact(key, [a(-3), b(-1)], fone, 53, 'n') is None
-        if tb == 'Z':
-            pytest.raises(ZeroDivisionError,
-                          lambda: mp.hypsum(1, 1, flags, [a(-3), b(-1)], mpf(0.5)))
-        # 1 + z/3
-        for z, v in [(1.5, 1.5), (-3, 0)]:
-            assert exact(key, [a(-1), b(-3)], mpf(z)._mpf_, 53, 'n') == raw(v)
-            if ta == 'Z' or tb != 'Z':
-                assert mp.hypsum(1, 1, flags, [a(-1), b(-3)], mpf(z)) == v
-                assert mp.hypsum(1, 1, flags, [a(-1), b(-3)], mpc(z)) == v
-        # The numerator and the denominator vanish simultaneously:
-        # 1 + z + z**2/2
-        assert exact(key, [a(-2), b(-2)], mpf(-3)._mpf_, 53, 'n') == raw(2.5)
-    assert mp.hypsum(1, 1, ('Z', 'Z'), [-2, -2], mpf(-3)) == 2.5
-    assert mp.hypsum(1, 1, ('Z', 'Z'), [-1, -1], mpf(-1)) == 0
-    # The first vanishing numerator terminates the series, here before the pole:
-    # 1 - 7*z/2 + 7*z**2/2
-    key = 2, 1, ('Z', 'Z', 'Z'), 'R'
-    assert exact(key, [-7, -2, -4], mpf(2)._mpf_, 53, 'n') == mpf(8)._mpf_
-    for ta, a in types[1:3]:
-        v = mp.hypsum(3, 1, (ta, 'R', 'Q', 'R'), [a(-2), mpf(4), MPQ(-7), mpf(1.5)], mpf(0.25))
-        assert v.ae(mpf(73)/3)
-        v = mp.hypsum(2, 1, (ta, 'R', 'R'), [a(-2), mpf(4), mpf(1.5)], mpf(0.25))
-        assert v == 0 and type(v) is mpf
-        v = mp.hypsum(2, 1, (ta, 'R', 'R'), [a(-2), mpf(4), mpf(1.5)], mpf(0.25)+ldexp(1, -30))
-        assert v._mpf_ == from_rational(8*(2 - 2**30), 3*4**30, 53, 'n')
-
-def test_hyper_terminating_exact_declined(monkeypatch):
-    def exact(a, z, flag='R', **kwargs):
-        return libhyper.hypsum_terminating_exact((1, 0, (flag,), 'R'), [a], z._mpf_,
-                                                 53, 'n', **kwargs)
-    assert exact(mpf(-2), mpf(3)) == mpf(4)._mpf_
-    assert exact(mpf(-2), mpf(1)) == fzero
-    assert exact(mpf(0), mpf(3)) == fone
-    assert exact(-2, mpf(3), flag='Z', maxterms=2) == mpf(4)._mpf_
-    assert exact(-2, mpf(3), flag='Z', maxterms=1) is None
-    # Not terminating
-    for a in [mpf(2), mpf(-2.5), -2+ldexp(1, -40), inf, -inf, nan]:
-        assert exact(a, mpf(3)) is None
-    assert exact(MPQ(-1, 2), mpf(3), flag='Q') is None
-    assert exact(mpc(-2, ldexp(1, -40)), mpf(3), flag='C') is None
-    # Not finite, or with a huge exponent
-    for z in [inf, -inf, nan, ldexp(1, 10**15), ldexp(1, -10**15)]:
-        assert exact(mpf(-2), z) is None
-    assert exact(-ldexp(1, 10**15), mpf(3)) is None
-    for z in [mpc(inf, 1), mpc(1, nan)]:
-        assert libhyper.hypsum_terminating_exact((1, 0, ('Z',), 'C'), [-2],
-                                                 z._mpc_, 53, 'n') is None
-    for c in [inf, nan, mpf(10)**10000]:
-        assert libhyper.hypsum_terminating_exact((1, 1, ('Z', 'R'), 'R'), [-2, c],
-                                                 fone, 53, 'n') is None
-    assert exact(-2, fsub(1, ldexp(1, -9000), exact=True), flag='Z') is None
-    with monkeypatch.context() as m:
-        m.setattr(libhyper, 'MAX_WORK_BITS', 3)
-        assert exact(mpf(-2), mpf(2)) == fone
-        assert exact(mpf(-2), mpf(9)) is None
-
-    # Huge integer or rational parameters exceed the exact-input size limit.
-    huge = 1 << (libhyper.MAX_INPUT_BITS + 1)
-    assert libhyper.hypsum_terminating_exact(
-        (1, 1, ('Z', 'Z'), 'R'), [-2, huge], fone, 53, 'n') is None
-    assert libhyper.hypsum_terminating_exact(
-        (1, 1, ('Z', 'Q'), 'R'), [-2, MPQ(huge, 3)], fone, 53, 'n') is None
-    assert libhyper.hypsum_terminating_exact(
-        (1, 1, ('Z', 'Q'), 'R'), [-2, MPQ(1, huge)], fone, 53, 'n') is None
-
-    # Interaction with hypsum()
-    args = 2, 1, ('Z', 'Z', 'Q'), [-2, 4, MPQ(3, 2)], mpf('0.25')
-    assert mp.hypsum(*args) == 0
-    assert mp.hypsum(*args, maxprec=10) == 0
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxprec=10, maxterms=1))
-    calls = []
-    monkeypatch.setattr(libhyper, 'hypsum_terminating_exact',
-                        lambda *args: calls.append(args))
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args))
-    assert len(calls) == 1
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, maxprec=10))
-    assert len(calls) == 2
-    assert mp.hypsum(*args, zeroprec=200) == 0
-    assert len(calls) == 3
-    assert abs(mp.hypsum(*args, accurate_small=False)) < eps
-    pytest.raises(NoConvergence, lambda: mp.hypsum(*args, accurate_small=False, maxprec=10))
-    assert mp.hypsum(*args[:4], mpf(3)).ae(33)
-    assert len(calls) == 3
 
 def test_hypercomb_zero_pow():
     # check that 0^0 = 1
@@ -1781,8 +1631,13 @@ def test_issue_239():
     x = ldexp(2476979795053773,-52)
     assert betainc(206, 385, 0, 0.55, 1).ae('0.99999999999999999999996570910644857895771110649954')
     mp.dps = 15
-    # This used to raise ValueError (RecursionError on s390x with Python
-    # < 3.14, see issue 1046).  Now it returns T_5(0) = 0, see issue 1128.
+    expected_exc = ValueError
+    if platform.machine() == 's390x' and sys.version_info < (3, 14):
+        # This case has recursion depth beyond platform capabilities, that
+        # could be controlled with sys.setrecursionlimit().  See issue #1046
+        # for details.
+        expected_exc = RecursionError
+    pytest.raises(expected_exc, lambda: hyp2f1(-5,5,0.5,0.5,maxterms=4))
     assert hyp2f1(-5,5,0.5,0.5) == 0
 
 # Extra stress testing for Bessel functions
@@ -2867,3 +2722,410 @@ def test_hypsum_directed_rounding():
     mp.rounding = 'n'
     assert r1 < r2
     assert r1 == hyp0f1(1, 1)
+
+def test_issue_307():
+    assert laguerre(-9, 0, 2).ae(66769*e**2/315)
+    assert fp.almosteq(fp.laguerre(-9, 0, 2), 1566.221862442859)
+    assert laguerre(-2, 0, 1+2j).ae(exp(1+2j)*(2+2j))
+    assert laguerre(-5, 1, -1.5).ae(0.2370757951577067)
+    assert laguerre(-4, -2, 0.7).ae(0.9019861842739489)
+    assert laguerre(-1, -1, 2).ae(-14.7781121978613)
+    # gamma(a+n+1) is finite here, so the value is zero
+    assert laguerre(-3, 5, 0.7) == 0
+    assert laguerre(-3, 0.5, 1) == 0
+    assert laguerre(0, -1, 0.5) == fp.laguerre(0, -1, 0.5) == 1
+    assert jacobi(0, -1, 1, 0.5) == 1
+
+def test_issue_1128():
+    for dps in [5, 15, 50]:
+        mp.dps = dps
+        for n in [2, 5, 101, 299]:
+            assert chebyu(n, 0.5) == 0
+            assert gegenbauer(n, 1, 0.5) == 0
+        assert chebyu(2, -0.5+0j) == 0
+        assert chebyt(3, 0j) == 0
+        assert gegenbauer(2, 1, -0.5) == 0
+        assert jacobi(1, 5, 1, -0.5) == 0
+        assert jacobi(1, -1, 0.5, 1) == 0
+        assert laguerre(1, 2, 3) == 0
+        assert laguerre(-3, 1, -2) == 0
+        assert legenp(1, 0.5, 0.5) == 0
+        assert legenp(1, 0.5, 0.5, type=3) == 0
+        assert pcfd(2, 1) == 0
+        assert pcfu(-2.5, -1) == 0
+        assert whitm(2, 0.5, 2) == 0
+        assert whitw(2, 0.5, 2) == 0
+        assert hyperu(-1, 1+1j, 1+1j) == 0
+        assert besselk(1.5, -1) == 0
+        assert spherical_kn(1, -1) == 0
+        assert betainc(1, 2, 0, 2) == 0
+        assert appellf1(-1, 1, 1, 1, 0.5, 0.5) == 0
+        assert hyp1f1(-1, 1+1j, 1+1j) == 0
+        assert hyp1f1(129, 128, -128) == 0
+        assert hyp2f0(-2, 1, 0.5+0.5j) == 0
+        assert hyp2f1(-5, 10, 3, 0.5) == 0
+        assert hyp2f1(3, 2.5, 1.5, -1) == 0
+        assert hyper([-1, 2, 3], [4, 1.5], 1) == 0
+        assert hypercomb(lambda: [([], [], [], [], [-1, 2], [4], 2)]) == 0
+    mp.dps = 15
+    assert hyp2f1(1.5, 1.75, 3.5, 2).ae(-1.7677669529663689
+                                        -1.7677669529663689j)
+    assert bihyper([0.25], [], 0.75).ae(0.24543933896572738
+                                        +0.24543933896572738j)
+    assert pcfv(0.25, -1).ae(0.86202719294560052)
+    assert chebyu(10001, 0.5) == 0
+    assert gegenbauer(10001, 1, 0.5) == 0
+    assert fp.chebyt(3, 0.5) == -1
+    assert fp.legendre(3, 0.5) == -0.4375
+    assert fp.meijerg([[], [0]], [[], []], 1, 2) == 0
+
+def test_terminating_series_near_zero():
+    for n in [60, 200, 1000]:
+        h = ldexp(1, -n)
+        def f(x):
+            return fadd(x, h, exact=True)
+        assert (chebyu(2, f(0.5))/h).ae(4)
+        assert (chebyt(3, h)/h).ae(-3)
+        assert (gegenbauer(2, 1, f(-0.5))/h).ae(-4)
+        assert (jacobi(1, 5, 1, f(-0.5))/h).ae(4)
+        assert (jacobi(1, -1, 0.5, f(1))/h).ae(0.75)
+        assert (laguerre(-3, 1, f(-2))/h).ae(-exp(-2))
+        assert (legendre(3, h)/h).ae(-1.5)
+        assert (legendre(3, h*(1+1j))/h).ae(-1.5-1.5j)
+        assert (legendre(-1002, h)/h).ae(25.250243196539163)
+        assert (whitm(2, 0.5, f(2))/h).ae(-exp(-1))
+        assert (betainc(1, 2, 0, f(2))/h).ae(-1)
+        assert (hyp1f1(-1, 4, f(4))/h).ae(-0.25)
+        assert (hyp1f1(-1, 4, f(4), zeroprec=20)/h).ae(-0.25)
+        assert hyp1f1(f(-1), 1, 1, zeroprec=20) == 0
+    r = legendre(10**9 + 1, ldexp(1, -200))
+    assert ae(r, 1.57014922444e-56, 1e-11)
+
+def near(x, n):
+    """Return x + 2**-n, without rounding."""
+    return fadd(x, ldexp(1, -n), exact=True)
+
+def test_terminating_series_rounded():
+    # The arguments of the series have to be rounded here, so they don't
+    # prove that the function is zero
+    n = 20000
+    for f in [lambda: gegenbauer(2, near(1, n), 0.5),
+              lambda: jacobi(1, 5, near(1, n), -0.5, maxprec=500),
+              lambda: legenp(1, near(0.5, n), 0.5)]:
+        pytest.raises(ValueError, f)
+    for n in [100, 20000]:
+        for f in [lambda: laguerre(1, near(2, n), 3),
+                  lambda: pcfd(near(2, n), 1),
+                  lambda: pcfu(near(-2.5, n), 1),
+                  lambda: whitm(near(2, n), 0.5, 2),
+                  lambda: whitw(2, near(0.5, n), 2, maxprec=500),
+                  lambda: besselj(near(-3, n), 1, -1.5),
+                  lambda: besselk(near(1.5, n), -1, maxprec=500),
+                  lambda: spherical_kn(near(1, n), -1),
+                  lambda: betainc(-0.5, near(2, n), 0, -1),
+                  lambda: appellf1(-1, 1, near(1, n), 1, 0.5, 0.5,
+                                   maxprec=500)]:
+            pytest.raises((NoConvergence, ValueError), f)
+        assert besseli(near(-3, n), 1, -1.5).ae(-4.5110436750042817)
+        assert hyperu(-1, 4+1j, near(4+1j, n)) != 0
+    assert coulombf(near(0.25, 100), 2.25j, 1.25j) != 0
+    pytest.raises(ValueError, lambda: coulombf(near(0.25, 20000), 2.25j, 1.25j,
+                                               maxprec=300))
+    # Here a rounded parameter is a pole of the gamma function
+    assert jacobi(3, -2, ldexp(1, -100), -1.875).ae(-5.6826171875)
+    # Too large for exact summation
+    pytest.raises(NoConvergence, lambda: chebyu(299, near(0.5, 20000)))
+    pytest.raises(NoConvergence, lambda: chebyu(1, ldexp(1, -2000000)))
+    pytest.raises(NoConvergence, lambda: hyp1f1(-1, 1, near(1, 2000000)))
+
+def test_terminating_series_fractions():
+    for prec in [24, 53, 113]:
+        mp.prec = prec
+        for n in [*range(prec - 1, prec + 12), 200]:
+            # These rational parameters are exact
+            p, q = 2**n + 1, 2**n
+            assert (hyperu(-1, (p, q), 1)*q).ae(-1)
+            assert (hyperu(-1, f'{p}/{q}', 1)*q).ae(-1)
+            assert (hyp1f1(-1, f'{p}/{q}', 1)*p).ae(1)
+        assert (hyperu(-1, (4*10**40 + 1, 10**40), 4)*10**40).ae(-1)
+        assert hyp2f1(-1, (2, 3), (1, 3), 0.5) == 0
+        assert pcfd((4, 2), 1) == 0
+        # But fractions could be rounded by convert()
+        x = Fraction(2**200 + 1, 2**200)
+        for f in [lambda: hyp1f1(-1, x, 1),
+                  lambda: hyp1f1(-1, 1, x),
+                  lambda: hyp1f1(-1, 1, str(x)),
+                  lambda: hyper([-1, x], [1, 1], 1),
+                  lambda: hyperu(-1, x, 1),
+                  lambda: hyperu(-1, 1, z=x),
+                  lambda: hyperu(-1, 1, str(x)),
+                  lambda: chebyu(2, x/2),
+                  lambda: chebyu(2, str(x/2)),
+                  lambda: laguerre(1, 2*x, 3),
+                  lambda: laguerre(1, str(2*x), 3),
+                  lambda: legenp(1, 0.5, x/2),
+                  lambda: legenq(1, 0.5, x/2),
+                  lambda: pcfd(2*x, 1),
+                  lambda: pcfd(2, str(x)),
+                  lambda: pcfu(-5*x/2, 1),
+                  lambda: pcfv(5*x/2, 1j),
+                  lambda: spherical_kn(x, -1),
+                  lambda: meijerg([[], [2]], [[0], [-1]], 2*x),
+                  lambda: meijerg([[], [2*x]], [[0], [-1]], 2),
+                  lambda: meijerg([[], [2]], [[0], [-x]], 2),
+                  lambda: foxh([[], [(2, 1)]], [[(0, 1)], [(-1, 1)]], 2*x),
+                  lambda: foxh([[], [(2*x, 1)]], [[(0, 1)], [(-1, 1)]], 2)]:
+            pytest.raises((NoConvergence, ValueError), f)
+        # The functions above don't change the context
+        x = Fraction(1, 2)
+        assert hyp1f1(-1, x, 0.5) == hyperu(-1, x, 0.5) == 0
+        assert chebyu(2, x) == chebyu(2, '1/2') == laguerre(1, x, 1.5) == 0
+        assert legenp(1, x, x) == 0
+        assert meijerg([[], [Fraction(2)]], [[0], [-1]], Fraction(2)) == 0
+    mp.prec = 53
+    x = Fraction(2**53 + 1, 2**54)
+    assert ae(legenp(1, 0.5, x), 8.2435752589221359e-17)
+    # Here a rounded parameter is a pole of the gamma function
+    x = Fraction(1 - 2**60, 2**60)
+    m = fsub(4, ldexp(1, -1000), exact=True)
+    assert legenq(x, m, ldexp(1, -200)).ae(6)
+    x = Fraction(-2**101 - 1, 2**100)
+    r = meijerg([[1.5, near(1, 300)], []], [[], [12, 1.5]], x)
+    assert ae(r, -1.5102954366294705e-85)
+    pytest.raises(TypeError, lambda: hyp1f1(-1, 1, '1/x'))
+    pytest.raises(ZeroDivisionError, lambda: hyp1f1(-1, 1, '1/0'))
+
+def test_terminating_series_constants():
+    for prec in [24, 53, 113]:
+        mp.prec = prec
+        for c in [pi, e]:
+            # Constants are rounded as well, so the series isn't zero
+            x = +c
+            with mp.workprec(2*prec + 20):
+                v = 1 - c/x
+            assert hyp2f1(-1, 1, x, c).ae(v)
+            assert hyper([-1, 1, 1], [x, 1], c).ae(v)
+            pytest.raises(NoConvergence, lambda: hyp1f1(-1, x, c))
+            pytest.raises(NoConvergence, lambda: hyp1f1(-1, c, x))
+
+def test_terminating_series_foxh():
+    for prec, n in [(53, 70), (113, 140)]:
+        mp.prec = prec
+        def f(a, z):
+            return foxh([[], [(a, 1)]], [[(0, 1)], [(-1, 1)]], z)
+        assert f(2, 2) == 0
+        pytest.raises(NoConvergence, lambda: f(2, near(2, n)))
+        pytest.raises(NoConvergence, lambda: f(near(2, n), 2))
+        assert f(2, 2) == 0
+
+def test_terminating_series_custom_type():
+    # E.g. numbers from Sage, their numerator and denominator are methods
+    class One:
+        numerator = denominator = lambda self: 1
+        _mpmath_ = lambda self, prec, rounding: 1
+    assert chebyu(One(), 0.25) == 0.5
+    assert hyp1f1(One(), 2, 0.5).ae(2*exp(0.5) - 2)
+    assert hyp1f1(One(), 2, One()).ae(e - 1)
+    assert hyperu(One(), 2, 0.5) == 2
+    assert meijerg([[], []], [[0], []], One()).ae(exp(-1))
+    pytest.raises(ValueError, lambda: gegenbauer(2, One(), 0.5))
+
+def test_terminating_series_zeroprec():
+    assert chebyu(10001, 0.5) == 0
+    assert abs(chebyu(10001, 0.5, zeroprec=20)) < 1e-6
+
+def test_hypercomb_zero_maxprec():
+    for maxprec in range(120, 300):
+        assert meijerg([[], [0]], [[], []], 3, maxprec=maxprec) == 0
+    with mp.workprec(330):
+        assert meijerg([[], [0]], [[], []], 3) == 0
+    # 1/z is never exact
+    for maxprec in [10**8, inf]:
+        for z in [3, 0.3, pi, Fraction(1, 3)]:
+            assert meijerg([[], [0]], [[], []], z, maxprec=maxprec) == 0
+            assert foxh([[], [(0, 1)]], [[], []], z, maxprec=maxprec) == 0
+        r = jacobi(3, -2, ldexp(1, -100), -1.875, maxprec=maxprec)
+        assert r.ae(-5.6826171875)
+
+def test_hypercomb_rounded():
+    # The function rounds a sum with the parameter
+    def f(a, c, z):
+        return hypercomb(lambda a: [([], [], [], [], [-1, a+1.0], [c], z)],
+                         [a], maxprec=500)
+    assert f(0, 2, 2) == f(1, 2, 1) == 0
+    assert f(near(0, 58), 2, 2) == -2.0**-58
+    for a in [near(0, 65), near(0, 100), Fraction(1, 2**100)]:
+        pytest.raises(ValueError, lambda: f(a, 2, 2))
+    # Rounded by Python
+    pytest.raises(ValueError, lambda: hypercomb(
+        lambda a: [([], [], [], [], [-1, a+1], [2], 2)], [2.0**-58],
+        maxprec=500))
+    c = (+pi + 1)/2
+    with mp.workprec(43):
+        # Here the last bits of pi are zero in the working precision
+        pytest.raises(ValueError, lambda: f(pi, c, 0.5))
+    # Not all parameters have to be numbers
+    assert hypercomb(lambda a, b: [([], [], [], [], [a, 1], [1], 0.5)],
+                     [0.5, None]).ae(sqrt(2))
+
+def test_orthogonal_named_arguments():
+    assert ae(legendre(near(3, 90), x=1e-20), -1.4999999461470955e-20)
+    assert ae(gegenbauer(9, near(5.5, 70), z=1e-20, maxprec=265),
+              1.8042578125e-17)
+    assert ae(legenp(3, m=1e-30, z=1e-300), 6.6666666666666672e-31)
+    assert ae(legenp(3, 1e-30, 1e-300, 3).real, 6.6666666666666672e-31)
+    # Unlike positional arguments, these aren't converted from floats, and
+    # Python rounds sums
+    assert ae(jacobi(1, 6, 2.0**-55, -0.75), -0.875*2.0**-55)
+    pytest.raises(ValueError, lambda: jacobi(n=1, a=6, b=2.0**-55, x=-0.75,
+                                             maxprec=500))
+    assert besselk(1.5, z=3.25) == besselk(1.5, 3.25)
+    assert (appellf1(0.5, 0.25, 0.5, 0.75, x=-2.0, y=-2.5)
+            == appellf1(0.5, 0.25, 0.5, 0.75, -2, -2.5))
+
+def test_meijerg_divergent_series():
+    b = [[-3], [-0.75, near(0.5, 200)]]
+    r = meijerg([[-3.5], []], b, 0.3-2j)
+    assert r.ae(0.61439503425923325-2.4029967450692573j)
+    # Poor choice of the series, shouldn't take forever
+    pytest.raises(NoConvergence,
+                  lambda: meijerg([[-3.5], []], b, 0.3-2j, series=2))
+
+def test_orthogonal_long_argument():
+    # (1-x)/2 doesn't fit in maxprec bits, so it has to be computed with the
+    # working precision of the series, which grows due to cancellation
+    for n, kwargs in [(300, {'maxprec': 200}), (7000, {})]:
+        d = near(near(ldexp(1, -30), 70), n)
+        x = fadd(0.25, d, exact=True)
+        assert ae(jacobi(1, 0.5, 1.5, x, **kwargs)/2, d, 1e-15)
+    with mp.workprec(113):
+        d = near(near(ldexp(1, -40), 130), 600)
+        x = fadd(0.25, d, exact=True)
+        assert ae(jacobi(1, 0.5, 1.5, x, maxprec=400)/2, d, 1e-32)
+
+def test_orthogonal_small_maxprec():
+    # (1-x)/2 doesn't fit in maxprec bits
+    r = chebyt(0.3, near(-1, 200), maxprec=72)
+    assert r.ae(0.58778525229247314)
+    with mp.workprec(113):
+        r = gegenbauer(fsub(3, ldexp(1, -200), exact=True), near(-3, 125),
+                       near(-1, 1000), maxprec=200)
+        assert r.ae('20.0000000000000000000002646977960169683')
+    # It fits, but then the series need more than maxprec bits
+    for n, maxprec in [(109, 110), (150, 200)]:
+        r = jacobi(0.3, 0.25, -1, near(-1, n), maxprec=maxprec)
+        assert r.ae(0.85839369133413979)
+        r = gegenbauer(3, 0.5, near(-1, n), maxprec=maxprec)
+        assert r.ae(-1)
+    x = fsub(1, ldexp(1, -125), exact=True)
+    r = jacobi(0.5, -1, 0.75, x, maxprec=159)
+    assert r.ae(-0.63661977236758134)
+    for n in [70, 125]:
+        x = near(-1, n)
+        r = legenp(0.5, -1, x, maxprec=159)
+        assert r.ae(4*sqrt(ldexp(2, n))/(3*pi))
+    with mp.workprec(113):
+        r = jacobi(near(4, 64), -0.5, -1, near(-1, 200), maxprec=400)
+        v = mpf('1.35525271560688054249094890185582889697e-20')
+        assert ae(r, v, 1e-32)
+    with mp.workprec(24):
+        assert legenp(0.5, -1, near(-1, 60), maxprec=72).ae(644471552)
+    # Don't return an infinity, if the rounded value is a singularity
+    assert legendre(2.5, near(-1, 125)).ae(-26.730327384584124)
+    pytest.raises(ValueError,
+                  lambda: legendre(2.5, near(-1, 125), maxprec=126))
+
+def test_orthogonal_perturbed_parameters():
+    # The argument is exact, but the result also depends on the difference
+    # between parameters and their rounded values
+    assert ae(legendre(near(1, 70), 1e-30), -8.4703294625430034e-22)
+    assert ae(legendre(near(3, 90), 1e-20), -1.4999999461470955e-20)
+    assert ae(chebyu(near(3, 90), 1e-20, maxprec=159), -3.999999873112083e-20)
+    assert ae(gegenbauer(9, near(5.5, 70), 1e-20, maxprec=265),
+              1.8042578125e-17)
+    assert ae(legenp(3, 1e-30, 1e-20), -1.4999999999333333e-20)
+    assert ae(legenp(3, 1e-30, 1e-300), 6.6666666666666672e-31)
+    n = fsub(3, ldexp(1, -70), exact=True)
+    assert ae(legendre(n, 1e-20, maxprec=265), -1.5564688631502866e-20)
+    with mp.workprec(113):
+        n = fsub(3, ldexp(1, -200), exact=True)
+        r = chebyu(n, ldexp(1, -200), maxprec=904)
+        assert ae(r, -3.4667150651497371e-60)
+    h = ldexp(1, -140)
+    assert (jacobi(1, near(9, 140), 9, h/16)/h).ae(1.125)
+    assert (jacobi(1, 5, near(1, 140), -0.5)/h).ae(-0.75)
+    assert (gegenbauer(2, near(1, 140), 0.5)/h).ae(0.5)
+    assert (legenp(1, near(0.5, 140), 0.5)/h).ae(-1.4850304985713823)
+    # Here this difference is negligible
+    assert ae(legendre(near(3, 200), 1e-20), -1.5e-20)
+    assert ae(legendre(near(3, 5000), 1e-20), -1.5e-20)
+    n = fsub(7, ldexp(1, -200), exact=True)
+    assert ae(gegenbauer(n, 1.5, 1e-20, maxprec=200), -1.96875e-19)
+    # Exact parameters aren't enough here, or need more than maxprec bits
+    with mp.workprec(24):
+        assert (gegenbauer(1, -1.5, h)/h).ae(-3)
+        assert (gegenbauer(5, -1.5, h)/h).ae(0.375)
+        n = fsub(5, h, exact=True)
+        r = legenq(n, ldexp(1, -300), ldexp(1, -60), maxprec=424)
+        assert r.ae(-8/15)
+    # Should fail quickly
+    with mp.workprec(220):
+        pytest.raises(ValueError,
+                      lambda: gegenbauer(7, -1.5, -ldexp(1, -1600)))
+    # Fractions are already rounded
+    x = Fraction(3*2**130 + 1, 2**130)
+    pytest.raises(ValueError,
+                  lambda: jacobi(1, 3, x, ldexp(1, -133), maxprec=265))
+    pytest.raises(NoConvergence, lambda: chebyu(x, 1e-20))
+    assert chebyu(x, 1e-20, zeroprec=50) == 0
+
+def test_legenp_nearly_integer_degree():
+    # The function vanishes for the rounded degree
+    assert ae(legenp(near(1, 200), 2, -3), 1.2446030555722283e-60)
+    assert ae(legenp(near(1, 200), 3, 0.5), 4.1916694701516646e-61)
+    assert ae(legenp(near(1, 200), 3, -3),
+              2.5808208817401108e-120 - 2.1906688030065201e-120j)
+    assert ae(legenp(near(1, 70), 3, -3, type=3),
+              4.0585938804341701e-42 + 4.7814182695036797e-42j)
+    assert ae(legenp(near(-3, 70), 3, 1+2j),
+              -9.5046281587920487e-21 - 1.2417420217551470e-20j)
+    assert ae(legenp(near(2, 140), 150, 0.5), -4.6297739318231756e+182)
+    assert ae(legenp(near(0, 400), 2, 0.3), -2.0852418003034790e-121)
+    # Same, but the degree isn't rounded
+    with mp.workprec(330):
+        assert ae(legenp(near(1, 200), 3, -3),
+                  2.5808208817401108e-120 - 2.1906688030065201e-120j)
+    # But not here
+    m = fsub(2, ldexp(1, -58), exact=True)
+    assert legenp(near(2, 90), m, 0.5).ae(2.25)
+    # Should fail quickly
+    for prec in [53, 330]:
+        with mp.workprec(prec):
+            pytest.raises(NoConvergence, lambda: legenp(near(1, 1000), 3, -3))
+    # Not enough terms to sum the series for -m
+    r = legenp(ldexp(1, -68), 3, 1.5, type=3, maxterms=2)
+    assert ae(r, 6.0608743975763501e-22)
+
+def test_legenp_integer_degree_near_minus_one():
+    # The rounded value of (1-z)/2 is 1, but the function isn't singular
+    for n in [70, 1000]:
+        z, h = near(-1, n), ldexp(1, -n)
+        for prec in [24, 53]:
+            with mp.workprec(prec):
+                assert (legenp(7, 2, z)/h).ae(-756)
+                assert (legenp(7, 2, z, type=3)/h).ae(756)
+                assert (legenp(-8, 2, z, type=3)/h).ae(756)
+                assert legenp(7, 1, z).ae(-28*sqrt(2*h))
+    # The polynomial isn't summed directly for this degree
+    assert ae(legenp(1001, 3, near(-1, 90)), -1.3650742503261253e-24)
+    # Not enough terms to sum the polynomial
+    h = ldexp(1, -34)
+    with mp.workprec(24):
+        z = fsub(-1, h, exact=True)
+        assert (legenp(5, 2, z, type=3, maxterms=2)/h).ae(-210)
+
+def test_issue_296():
+    assert [2*hyper([1-n, 2-n], [2], -1) for n in range(13)] == \
+        [1, 2, 2, 0, -2, 0, 4, 0, -10, 0, 28, 0, -84]
+    for n in [45, 301, 1001]:
+        assert hyper([1-n, 2-n], [2], -1) == 0

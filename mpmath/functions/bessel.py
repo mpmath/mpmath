@@ -1,5 +1,5 @@
 from ..libmp.backend import MPQ
-from .functions import defun, defun_wrapped
+from .functions import defun, defun_wrapped, restores_rounded
 
 @defun
 def j0(ctx, x):
@@ -47,6 +47,8 @@ def besselj(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
             v *= ctx.mpf(2)**(-d)
         else:
             def h(n,d):
+                # Only a rounded n can give a terminating series
+                ctx._rounded = True
                 r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+M), -0.25, exact=True)
                 B = [0.5*(n-d+1), 0.5*(n-d+2)]
                 T = [([2,ctx.pi,z],[d-2*n,0.5,n-d],[],B,[(n+1)*0.5,(n+2)*0.5],B+[n+1],r)]
@@ -113,6 +115,8 @@ def besseli(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
     if derivative:
         d = ctx.convert(derivative)
         def h(n,d):
+            # Only a rounded n can give a terminating series
+            ctx._rounded = True
             r = ctx.fmul(ctx.fmul(z, z, prec=ctx.prec+M), 0.25, exact=True)
             B = [0.5*(n-d+1), 0.5*(n-d+2), n+1]
             T = [([2,ctx.pi,z],[d-2*n,0.5,n-d],[n+1],B,[(n+1)*0.5,(n+2)*0.5],B,r)]
@@ -201,6 +205,7 @@ def besselk(ctx, n, z, derivative=0, *, eliminate=True, eliminate_all=False,
         if ctx.isfinite(M):
             ctx.prec += M
         def h(n):
+            ctx._check_exact(n, inverse=z)
             return [([ctx.pi/2, z, ctx.exp(-z)], [0.5,-0.5,1], [], [], \
                 [n+0.5, 0.5-n], [], -1/(2*z))]
     return ctx.hypercomb(h, [n], **kwargs)
@@ -315,6 +320,7 @@ def spherical_in(ctx, n, z):
 
 
 @defun
+@restores_rounded
 def spherical_kn(ctx, n, z):
     r"""
     Modified spherical Bessel function of the second kind.
@@ -347,6 +353,8 @@ def spherical_kn(ctx, n, z):
     mpc(real='-8.6615736788078621', imag='5.5165801484422294')
 
     """
+    ctx._rounded |= ctx._rounds_fraction(n)
+    ctx._check_exact(n)
     return ctx.besselk(n + ctx.one/2, z) / ctx.sqrt(2*z/ctx.pi)
 
 
@@ -367,6 +375,7 @@ def whitm(ctx,k,m,z, *, eliminate=True, eliminate_all=False,
             return ctx.nan * z
     x = ctx.fmul(-0.5, z, exact=True)
     y = 0.5+m
+    ctx._check_exact(k, m)
     return ctx.exp(x) * z**y * ctx.hyp1f1(y-k, 1+2*m, z, **kwargs)
 
 @defun_wrapped
@@ -386,15 +395,18 @@ def whitw(ctx,k,m,z, *, eliminate=True, eliminate_all=False,
             return ctx.nan * z
     x = ctx.fmul(-0.5, z, exact=True)
     y = 0.5+m
+    ctx._check_exact(k, m)
     return ctx.exp(x) * z**y * ctx.hyperu(y-k, 1+2*m, z, **kwargs)
 
 @defun
+@restores_rounded
 def hyperu(ctx, a, b, z, *, eliminate=True, eliminate_all=False,
            force_series=False, asymp_tol=None, maxprec=None,
            maxterms=None, zeroprec=None, infprec=None, verbose=False):
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
+    ctx._rounded |= ctx._rounds_fraction(z, params=(a, b))
     a, atype = ctx._convert_param(a)
     b, btype = ctx._convert_param(b)
     z = ctx.convert(z)
@@ -409,12 +421,15 @@ def hyperu(ctx, a, b, z, *, eliminate=True, eliminate_all=False,
     bb, bbtype = ctx._convert_param(bb)
     try:
         orig = ctx.prec
+        rounded = ctx._rounded
         try:
+            ctx._check_exact(a, b, inverse=z)
             ctx.prec += 10
             v = ctx.hypsum(2, 0, (atype, bbtype), [a, bb], -1/z, maxterms=ctx.prec)
             return v / z**a
         finally:
             ctx.prec = orig
+            ctx._rounded = rounded
     except ctx.NoConvergence:
         pass
     def h(a,b):
@@ -983,6 +998,8 @@ def coulombf(ctx, l, eta, z, w=1, chop=True, *, eliminate=True,
     # TODO: check that chop=True chops when and only when it should
     #ctx.prec += 10
     def h(l, eta):
+        # A terminating series has a pole in coulombc, unless rounded
+        ctx._rounded = True
         try:
             jw = ctx.j*w
             jwz = ctx.fmul(jw, z, exact=True)
@@ -1029,6 +1046,7 @@ def coulombg(ctx, l, eta, z, w=1, chop=True, *, eliminate=True,
     if not l.imag:
         l = l.real  # XXX: for isint
     def h(l, eta):
+        ctx._rounded = True  # see coulombf
         # Force perturbation for integers and half-integers
         if ctx.isint(l*2):
             T1 = [0], [-1], [], [], [], [], 0

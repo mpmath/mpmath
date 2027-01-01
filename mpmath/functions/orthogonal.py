@@ -1,5 +1,7 @@
+import numbers
+
 from ..libmp.backend import MPQ
-from .functions import defun, defun_wrapped
+from .functions import defun, defun_wrapped, restores_rounded, retry_rounded
 
 def _hermite_param(ctx, n, z, parabolic_cylinder):
     """
@@ -7,6 +9,7 @@ def _hermite_param(ctx, n, z, parabolic_cylinder):
     generalization to complex n) and the parabolic cylinder
     function D.
     """
+    ctx._rounded |= ctx._rounds_fraction(z, params=(n,))
     n, ntyp = ctx._convert_param(n)
     z = ctx.convert(z)
     q = -MPQ(1,2)
@@ -39,6 +42,9 @@ def _hermite_param(ctx, n, z, parabolic_cylinder):
     else:
         w = z
     w2 = ctx.fmul(w, w, prec=expprec)
+    if parabolic_cylinder and ctx._exact_hypsum:
+        w2 = ctx.fmul(u, -2, exact=True)
+    ctx._check_exact(n, inverse=z)
     rw2 = ctx.fdiv(1, w2, prec=expprec)
     nrw2 = ctx.fneg(rw2, exact=True)
     nw = ctx.fneg(w, exact=True)
@@ -134,6 +140,7 @@ def pcfd(ctx, n, z, *, eliminate=True, eliminate_all=False,
     return ctx.hypercomb(lambda: _hermite_param(ctx, n, z, 1), [], **kwargs)
 
 @defun
+@restores_rounded
 def pcfu(ctx, a, z, *, eliminate=True, eliminate_all=False,
          force_series=False, asymp_tol=None, maxprec=None,
          maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -183,7 +190,9 @@ def pcfu(ctx, a, z, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
+    ctx._rounded |= ctx._rounds_fraction(params=(a,))
     n, _ = ctx._convert_param(a)
+    ctx._check_exact(n)
     return ctx.pcfd(-n-MPQ(1,2), z, **kwargs)
 
 @defun
@@ -224,6 +233,7 @@ def pcfv(ctx, a, z, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
+    rounded = ctx._rounds_fraction(z, params=(a,))
     n, ntype = ctx._convert_param(a)
     z = ctx.convert(z)
     q = MPQ(1,2)
@@ -231,6 +241,7 @@ def pcfv(ctx, a, z, *, eliminate=True, eliminate_all=False,
     if ntype == 'Q' and ctx.isint(n*2):
         # Faster for half-integers
         def h():
+            ctx._rounded |= rounded
             jz = ctx.fmul(z, -1j, exact=True)
             T1terms = _hermite_param(ctx, -n-q, z, 1)
             T2terms = _hermite_param(ctx, n-q, jz, 1)
@@ -249,6 +260,7 @@ def pcfv(ctx, a, z, *, eliminate=True, eliminate_all=False,
         return v
     else:
         def h(n):
+            ctx._rounded = True
             w = ctx.square_exp_arg(z, -0.25)
             u = ctx.square_exp_arg(z, 0.5)
             e = ctx.exp(w)
@@ -339,6 +351,7 @@ def pcfy2(ctx, a, z, **kwargs):
 """
 
 @defun_wrapped
+@retry_rounded
 def gegenbauer(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
                force_series=False, asymp_tol=None, maxprec=None,
                maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -356,17 +369,22 @@ def gegenbauer(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
         if ctx.isnpint(n+1):
             raise NotImplementedError("Gegenbauer function with two limits")
         def h(a):
+            ctx._check_exact(n, a)
             a2 = 2*a
-            T = [], [], [n+a2], [n+1, a2], [-n, n+a2], [a+0.5], 0.5*(1-z)
+            w = ctx._half_shift(z, kwargs['maxprec'])
+            T = [], [], [n+a2], [n+1, a2], [-n, n+a2], [a+0.5], w
             return [T]
         return ctx.hypercomb(h, [a], **kwargs)
     def h(n):
+        ctx._check_exact(n, a)
         a2 = 2*a
-        T = [], [], [n+a2], [n+1, a2], [-n, n+a2], [a+0.5], 0.5*(1-z)
+        w = ctx._half_shift(z, kwargs['maxprec'])
+        T = [], [], [n+a2], [n+1, a2], [-n, n+a2], [a+0.5], w
         return [T]
     return ctx.hypercomb(h, [n], **kwargs)
 
 @defun_wrapped
+@retry_rounded
 def jacobi(ctx, n, a, b, x, *, eliminate=True, eliminate_all=False,
            force_series=False, asymp_tol=None, maxprec=None,
            maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -375,14 +393,20 @@ def jacobi(ctx, n, a, b, x, *, eliminate=True, eliminate_all=False,
                                    maxterms, zeroprec, infprec, verbose)
     if not ctx.isnpint(a):
         def h(n):
-            return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
+            ctx._check_exact(n, a, b)
+            w = ctx._half_shift(x, kwargs['maxprec'])
+            return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], w),)
         return ctx.hypercomb(h, [n], **kwargs)
     if not ctx.isint(b):
         def h(n, a):
-            return (([], [], [-b], [n+1, -b-n], [-n, a+b+n+1], [b+1], (x+1)*0.5),)
+            ctx._check_exact(n, a, b)
+            w = ctx._half_shift(x, kwargs['maxprec'], 1)
+            return (([], [], [-b], [n+1, -b-n], [-n, a+b+n+1], [b+1], w),)
         return ctx.hypercomb(h, [n, a], **kwargs)
     # XXX: determine appropriate limit
-    return ctx.binomial(n+a,n) * ctx.hyp2f1(-n,1+n+a+b,a+1,(1-x)/2, **kwargs)
+    ctx._check_exact(n, a, b)
+    w = ctx._half_shift(x, kwargs['maxprec'])
+    return ctx.binomial(n+a,n) * ctx.hyp2f1(-n,1+n+a+b,a+1,w, **kwargs)
 
 @defun_wrapped
 def laguerre(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
@@ -391,14 +415,18 @@ def laguerre(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
-    # XXX: limits, poles
-    #if ctx.isnpint(n):
-    #    return 0*(a+z)
+    # The function is 1 for n=0
+    if n and ctx.isnpint(n) and ctx.isint(a) and a+n+1 <= 0:
+        ctx._check_exact(n, a)
+        return (-1)**int(a) * ctx.exp(z) * \
+            ctx.laguerre(-n-a-1, a, ctx.fneg(z, exact=True), **kwargs)
     def h(a):
+        ctx._check_exact(n, a)
         return (([], [], [a+n+1], [a+1, n+1], [-n], [a+1], z),)
     return ctx.hypercomb(h, [a], **kwargs)
 
 @defun_wrapped
+@retry_rounded
 def legendre(ctx, n, x, *, eliminate=True, eliminate_all=False,
              force_series=False, asymp_tol=None, maxprec=None,
              maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -412,13 +440,23 @@ def legendre(ctx, n, x, *, eliminate=True, eliminate_all=False,
             if not x:
                 return x
             mag = ctx.mag(x)
-            if mag < -2*ctx.prec-10:
+            if ctx._exact_hypsum:
+                if 2*(mag + ctx.mag(n)) < -ctx.prec:
+                    # x*P_n'(0), the next term is smaller by about (n*x)**2
+                    n = max(n, -n-1)
+                    m = n//2
+                    return (-1)**m*n*ctx.ldexp(ctx.binomial(2*m, m), -2*m)*x
+            elif mag < -2*ctx.prec-10:
                 return x
             if mag < -5:
                 ctx.prec += -mag
-    return ctx.hyp2f1(-n,n+1,1,(1-x)/2, **kwargs)
+    ctx._check_exact(n)
+    w = ctx._half_shift(x, kwargs['maxprec'])
+    return ctx.hyp2f1(-n,n+1,1,w, **kwargs)
 
 @defun
+@retry_rounded
+@restores_rounded
 def legenp(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
              force_series=False, asymp_tol=None, maxprec=None,
              maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -426,27 +464,66 @@ def legenp(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
     # Legendre function, 1st kind
+    ctx._rounded |= ctx._rounds_fraction(n, m, z)
     n = ctx.convert(n)
     m = ctx.convert(m)
+    if ctx._exact_hypsum and not isinstance(z, numbers.Rational):
+        # Avoid arithmetic with floats, but don't round fractions
+        z = ctx.convert(z)
     # Faster
     if not m:
         return ctx.legendre(n, z, **kwargs)
+    symmetric = False
+    if ctx._exact_hypsum and type in (2, 3) and ctx.isint(m) and m.real > 0:
+        # The formulas below have a pole for this m.  Use the symmetry with
+        # respect to m instead, if the function almost vanishes: near z=-1
+        # for integer n (with a degree up to 1000, else hyp2f1() doesn't sum
+        # the polynomial directly), or if n is near integers from -m to m-1
+        # (so that the formulas below lose at least half of the precision; n
+        # is limited to 10000 bits, as its sum with 1-m is computed exactly).
+        if ctx.isint(n):
+            symmetric = (m.real < abs(n.real + 0.5) < 1001
+                         and not ctx._rounded
+                         and z != -1 and ctx.mag(z + 1) < -ctx.prec
+                         and ctx._exact_prec(z) <= kwargs['maxprec'])
+        elif not n.imag and abs(n.real + 0.5) < m.real:
+            symmetric = (ctx.nint_distance(n)[1] < -ctx.prec//2
+                         and ctx._exact_prec(n) <= 10000)
+    if symmetric:
+        prec = ctx.prec
+        try:
+            ctx.prec += 10
+            c = ctx.rf(ctx.fadd(n, 1-m, exact=True), 2*m)
+            if type == 2 and int(m.real) % 2:
+                c = -c
+            v = c * ctx.legenp(n, -m, z, type,
+                               **{**kwargs, 'force_series': True})
+            ctx.prec = prec
+            return +v
+        except (ctx.NoConvergence, ValueError):
+            if not maxterms:
+                # The formulas below need more bits, but maybe fewer terms
+                raise
+            ctx.prec = prec
     # TODO: correct evaluation at singularities
     if type == 2:
         def h(n,m):
             g = m*0.5
-            T = [1+z, 1-z], [g, -g], [], [1-m], [-n, n+1], [1-m], 0.5*(1-z)
+            T = [1+z, 1-z], [g, -g], [], [1-m], [-n, n+1], [1-m], \
+                ctx._half_shift(z, kwargs['maxprec'])
             return (T,)
         return ctx.hypercomb(h, [n,m], **kwargs)
     if type == 3:
         def h(n,m):
             g = m*0.5
-            T = [z+1, z-1], [g, -g], [], [1-m], [-n, n+1], [1-m], 0.5*(1-z)
+            T = [z+1, z-1], [g, -g], [], [1-m], [-n, n+1], [1-m], \
+                ctx._half_shift(z, kwargs['maxprec'])
             return (T,)
         return ctx.hypercomb(h, [n,m], **kwargs)
     raise ValueError("requires type=2 or type=3")
 
 @defun
+@retry_rounded
 def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
              force_series=False, asymp_tol=None, maxprec=None,
              maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -454,6 +531,7 @@ def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
     # Legendre function, 2nd kind
+    rounded = ctx._rounds_fraction(n, m, z)
     n = ctx.convert(n)
     m = ctx.convert(m)
     z = ctx.convert(z)
@@ -464,13 +542,14 @@ def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
         return ctx.nan
     if type == 2:
         def h(n, m):
+            ctx._rounded |= rounded
             cos, sin = ctx.cospi_sinpi(m)
             s = 2 * sin / ctx.pi
             c = cos
             a = 1+z
             b = 1-z
             u = m/2
-            w = (1-z)/2
+            w = ctx._half_shift(z, kwargs['maxprec'])
             T1 = [s, c, a, b], [-1, 1, u, -u], [], [1-m], \
                 [-n, n+1], [1-m], w
             T2 = [-s, a, b], [-1, -u, u], [n+m+1], [n-m+1, m+1], \
@@ -482,6 +561,8 @@ def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
         # Note: not valid for -1 < z < 0 (?)
         if abs(z) > 1:
             def h(n, m):
+                ctx._check_exact(n, m, inverse=z)
+                ctx._rounded |= rounded
                 T1 = [ctx.expjpi(m), 2, ctx.pi, z, z-1, z+1], \
                      [1, -n-1, 0.5, -n-m-1, 0.5*m, 0.5*m], \
                      [n+m+1], [n+1.5], \
@@ -491,12 +572,13 @@ def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
         else:
             # not valid for 1 < z < inf ?
             def h(n, m):
+                ctx._rounded |= rounded
                 s = 2 * ctx.sinpi(m) / ctx.pi
                 c = ctx.expjpi(m)
                 a = 1+z
                 b = z-1
                 u = m/2
-                w = (1-z)/2
+                w = ctx._half_shift(z, kwargs['maxprec'])
                 T1 = [s, c, a, b], [-1, 1, u, -u], [], [1-m], \
                     [-n, n+1], [1-m], w
                 T2 = [-s, c, a, b], [-1, 1, -u, u], [n+m+1], [n-m+1, m+1], \
@@ -506,6 +588,7 @@ def legenq(ctx, n, m, z, type=2, *, eliminate=True, eliminate_all=False,
     raise ValueError("requires type=2 or type=3")
 
 @defun_wrapped
+@retry_rounded
 def chebyt(ctx, n, x, *, eliminate=True, eliminate_all=False,
            force_series=True, asymp_tol=None, maxprec=None,
            maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -514,9 +597,12 @@ def chebyt(ctx, n, x, *, eliminate=True, eliminate_all=False,
                                    maxterms, zeroprec, infprec, verbose)
     if (not x) and ctx.isint(n) and int(n.real) % 2 == 1:
         return x * 0
-    return ctx.hyp2f1(-n,n,(1,2),(1-x)/2, **kwargs)
+    ctx._check_exact(n)
+    w = ctx._half_shift(x, kwargs['maxprec'])
+    return ctx.hyp2f1(-n,n,(1,2),w, **kwargs)
 
 @defun_wrapped
+@retry_rounded
 def chebyu(ctx, n, x, *, eliminate=True, eliminate_all=False,
            force_series=True, asymp_tol=None, maxprec=None,
            maxterms=None, zeroprec=None, infprec=None, verbose=False):
@@ -525,7 +611,9 @@ def chebyu(ctx, n, x, *, eliminate=True, eliminate_all=False,
                                    maxterms, zeroprec, infprec, verbose)
     if (not x) and ctx.isint(n) and int(n.real) % 2 == 1:
         return x * 0
-    return (n+1) * ctx.hyp2f1(-n, n+2, (3,2), (1-x)/2, **kwargs)
+    ctx._check_exact(n)
+    w = ctx._half_shift(x, kwargs['maxprec'])
+    return (n+1) * ctx.hyp2f1(-n, n+2, (3,2), w, **kwargs)
 
 @defun
 def spherharm(ctx, l, m, theta, phi, *, eliminate=True, eliminate_all=False,
@@ -551,6 +639,7 @@ def spherharm(ctx, l, m, theta, phi, *, eliminate=True, eliminate_all=False,
         # http://functions.wolfram.com/Polynomials/
         #     SphericalHarmonicY/26/01/02/0004/
         def h(l,m):
+            ctx._rounded = True
             absm = abs(m)
             C = [-1, ctx.expj(m*phi),
                  (2*l+1)*ctx.fac(l+absm)/ctx.pi/ctx.fac(l-absm),
@@ -563,6 +652,7 @@ def spherharm(ctx, l, m, theta, phi, *, eliminate=True, eliminate_all=False,
         # http://functions.wolfram.com/HypergeometricFunctions/
         #     SphericalHarmonicYGeneral/26/01/02/0001/
         def h(l,m):
+            ctx._rounded = True
             if ctx.isnpint(l-m+1) or ctx.isnpint(l+m+1) or ctx.isnpint(1-m):
                 return (([0], [-1], [], [], [], [], 0),)
             cos, sin = ctx.cos_sin(0.5*theta)

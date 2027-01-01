@@ -4,12 +4,14 @@ operating with them.
 """
 
 import functools
+import numbers
 import re
 import sys
 
 from . import function_docs, libmp
 from .ctx_base import StandardBaseContext
 from .ctx_mp_python import PythonMPContext as BaseMPContext
+from .ctx_mp_python import _constant
 from .libmp import (MPZ_ONE, ComplexResult, dps_to_prec, finf, fnan, fninf,
                     fone, from_rational, fzero, int_types, mpf_add, mpf_div,
                     mpf_mul, mpf_neg, mpf_sub, repr_dps, round_nearest,
@@ -31,6 +33,10 @@ get_complex = re.compile(r"""
     (?P<im>[+-]?(\d*(\.\d*)?(e[+-]?\d+)?|\d+/\d+)\*?[ji])
     \)?$
 """, re.VERBOSE | re.IGNORECASE)
+
+
+def _parts(x):
+    return x._mpc_ if hasattr(x, '_mpc_') else (x._mpf_,)
 
 
 class MPContext(BaseMPContext, StandardBaseContext):
@@ -663,6 +669,8 @@ class MPContext(BaseMPContext, StandardBaseContext):
 using a working precision of %i bits. Try with a higher maxprec,
 maxterms, or set zeroprec."""
 
+    _exact_hypsum = True
+
     def hypsum(ctx, p, q, flags, coeffs, z, accurate_small=True, **kwargs):
         if hasattr(z, "_mpf_"):
             key = p, q, flags, 'R'
@@ -720,25 +728,25 @@ maxterms, or set zeroprec."""
                     magnitude_check[n] = d
                 extraprec = max(extraprec, d - prec + 60)
             max_total_jump += abs(d)
-
-        # Severe cancellation in a terminating series: the sum may be exactly
-        # zero, which no amount of extra precision can establish.
-        def exact_sum():
-            zv = libmp.libhyper.hypsum_terminating_exact(key, coeffs, v, prec, rounding,
-                                                         kwargs.get('maxterms'))
-            if zv is None:
-                return
-            if 'C' in flags or key[3] == 'C':
-                return ctx.make_mpc(zv)
-            return ctx.make_mpf(zv)
-
-        exact_tried = not accurate_small
+        cancel = 0
+        zero = False
+        try_exact = accurate_small and not ctx._rounded
         while True:
+            # No precision suffices if the sum is zero.  But if the series is
+            # long, first try to converge, as this can be much faster.  With
+            # zeroprec, long series aren't worth the effort.
+            last = extraprec > maxprec
+            if try_exact and (last or zero or cancel > prec):
+                exact = libmp.libhyper.hypsum_exact(key, coeffs, v, prec,
+                                                    rounding,
+                                                    kwargs.get('maxterms'),
+                                                    allow_long=last)
+                if exact:
+                    zv, have_complex = exact
+                    break
+            if zero:
+                return ctx.mpc(0) if have_complex else ctx.zero
             if extraprec > maxprec:
-                if not exact_tried:
-                    zv = exact_sum()
-                    if zv is not None:
-                        return zv
                 raise ctx.NoConvergence(ctx._hypsum_msg % (prec, prec+extraprec))
             wp = prec + extraprec
             if magnitude_check:
@@ -757,21 +765,18 @@ maxterms, or set zeroprec."""
                         break
             accurate = (cancel < extraprec-25-5 or not accurate_small)
             if jumps_resolved:
+                # See retry_rounded().  Use ValueError, as after NoConvergence
+                # hyp2f1() could try other formulas.
+                if (ctx._rounded and ctx._shift_state < ctx._SHIFT_ROUNDED
+                        and cancel > prec - ctx._shift_prec):
+                    ctx._shift_state = ctx._SHIFT_FAILED
+                    ctx._shift_prec += cancel
+                    raise ValueError(ctx._hypsum_msg % (prec, wp))
                 if accurate:
                     break
-                if not exact_tried:
-                    exact_tried = True
-                    zv = exact_sum()
-                    if zv is not None:
-                        return zv
                 # zero?
                 zeroprec = kwargs.get('zeroprec')
-                if zeroprec is not None:
-                    if cancel > zeroprec:
-                        if have_complex:
-                            return ctx.mpc(0)
-                        else:
-                            return ctx.zero
+                zero = zeroprec is not None and cancel > zeroprec
 
             # Some near-singularities were not included, so increase
             # precision and repeat until they are
@@ -787,6 +792,85 @@ maxterms, or set zeroprec."""
                 return ctx.make_mpf(zv)
         else:
             return zv
+
+    def _exact_prec(ctx, *terms):
+        """
+        Return a precision, for which sums of the terms (and of 0.5, 1 or 2)
+        are exact.
+        """
+        low, high = -1, 2
+        for x in terms:
+            if isinstance(x, _constant):
+                return ctx.inf
+            if isinstance(x, numbers.Rational):
+                # Don't use convert(), as it could round x
+                p, q = x.numerator, x.denominator
+                if q & (q - 1):
+                    return ctx.inf
+                x = ctx.ldexp(p, 1 - q.bit_length())
+            for _, _, exp, bc in _parts(ctx.convert(x)):
+                low, high = min(low, exp), max(high, exp + bc)
+        return high - low + 2
+
+    def _check_exact(ctx, *terms, inverse=None):
+        """
+        Set ctx._rounded, unless sums of the terms (and of 0.5, 1 or 2) fit
+        in the working precision and 1/inverse is exact.
+        """
+        if inverse is not None:
+            # Exact for 1, 1j and 1+1j, up to signs and a power of two
+            sizes = {(man, exp) for _, man, exp, _
+                     in _parts(ctx.convert(inverse)) if man}
+            if len(sizes) > 1 or any(man > 1 for man, _ in sizes):
+                ctx._rounded = True
+        prec = ctx.prec
+        if any(isinstance(x, (float, complex)) for x in terms):
+            # Their sums are rounded by Python
+            prec = min(prec, sys.float_info.mant_dig)
+        if ctx._exact_prec(*terms) > prec:
+            ctx._rounded = True
+
+    def _rounds_fraction(ctx, *args, params=()):
+        """
+        Check if some of args could be rounded: a constant like pi, or a
+        fraction (maybe as a string 'p/q') in convert().  Same for params, the
+        arguments of _convert_param(), but strings are exact there.
+        """
+        for x in (*args, *(x for x in params if not isinstance(x, str))):
+            if type(x) in (ctx.mpf, ctx.mpc) or isinstance(x, int_types):
+                continue
+            if isinstance(x, _constant) or hasattr(x, '_mpmath_'):
+                # In the latter case, the conversion is up to x
+                return True
+            if isinstance(x, str) and '/' in x:
+                try:
+                    x, _ = ctx._convert_param(x)
+                except (ValueError, ZeroDivisionError):
+                    return True
+            if hasattr(x, 'denominator'):
+                p, q = int(x.numerator), int(x.denominator)
+                if q & (q - 1) or p.bit_length() > ctx.prec:
+                    return True
+        return False
+
+    def _half_shift(ctx, x, maxprec, sign=-1):
+        """
+        Compute (1 + sign*x)/2 exactly, as the rounded value could be a root
+        of a polynomial.  Numbers with a huge exponent, or which don't fit in
+        maxprec bits, are still rounded.  See also retry_rounded().
+        """
+        x = ctx.convert(x)
+        if (ctx._shift_state < ctx._SHIFT_ROUNDED
+                and (not x.real or abs(ctx.mag(x.real)) <= 10000)):
+            add = ctx.fadd if sign > 0 else ctx.fsub
+            w = ctx.fmul(add(1, x, exact=True), 0.5, exact=True)
+            size = max(bc for *_, bc in _parts(w))
+            if size <= maxprec:
+                if size > ctx.prec:
+                    ctx._shift_state = ctx._SHIFT_LONG
+                return w
+        ctx._rounded = True
+        return super()._half_shift(x, maxprec, sign)
 
     def ldexp(ctx, x, n):
         r"""

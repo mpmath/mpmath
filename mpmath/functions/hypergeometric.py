@@ -1,6 +1,7 @@
 from ..libmp.backend import MPQ
-from .functions import defun, defun_wrapped
+from .functions import defun, defun_wrapped, restores_rounded
 import math
+import numbers
 
 def _check_need_perturb(ctx, terms, prec, discard_known_zeros):
     perturb = recompute = False
@@ -96,13 +97,18 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True,
     infprec = kwargs.get('infprec')
     perturbed_reference_value = None
     hextra = 0
+    rounded, borel_quad = ctx._rounded, ctx._borel_quad
     try:
         while True:
+            ctx._rounded = rounded
             ctx.prec += 10
             if ctx.prec > maxprec:
                 raise ValueError(_hypercomb_msg % (orig, ctx.prec))
             orig2 = ctx.prec
             params = orig_params[:]
+            # The function could round sums of parameters
+            ctx._check_exact(*(x for x in params
+                               if isinstance(x, numbers.Number)))
             terms = function(*params)
             if verbose:
                 print()
@@ -113,6 +119,8 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True,
                 _check_need_perturb(ctx, terms, orig, discard_known_zeros)
             ctx.prec += extraprec
             if perturb:
+                exact = not ctx._rounded
+                ctx._rounded = True
                 if "hmag" in kwargs:
                     hmag = kwargs["hmag"]
                 elif ctx._fixed_precision:
@@ -128,11 +136,28 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True,
                     # don't accidentally cancel each other out
                     # in a subtraction.
                     h += h/(k+1)
+            if ctx._prec_limit:
+                needed = ctx.prec
+                if perturb and exact and perturbed_reference_value is None:
+                    # This pole will also be there in the next iteration,
+                    # which is required to check the perturbed value
+                    needed += hmag + 50
+                if needed > ctx._prec_limit:
+                    raise ValueError(_hypercomb_msg % (orig, needed))
             if recompute:
                 terms = function(*params)
             if discard_known_zeros:
                 terms = [term for (i, term) in enumerate(terms) if i not in discard]
             if not terms:
+                # Poles of the gamma function could come from rounding.  The
+                # limit is for numbers, which are never exact (1/3 or pi).
+                if (ctx._exact_hypsum and ctx._rounded and not rounded
+                        and 2*ctx.prec + 10 <= min(maxprec, 10**5)):
+                    ctx.prec *= 2
+                    hextra = ctx.prec
+                    # Too slow with a much higher precision
+                    ctx._borel_quad = False
+                    continue
                 return ctx.zero
             evaluated_terms = []
             for term_index, term_data in enumerate(terms):
@@ -216,6 +241,7 @@ def hypercomb(ctx, function, params=[], discard_known_zeros=True,
                 continue
     finally:
         ctx.prec = orig
+        ctx._rounded, ctx._borel_quad = rounded, borel_quad
     return +sumvalue
 
 @defun
@@ -228,6 +254,12 @@ def hyper(ctx, a_s, b_s, z, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
+    if not ctx._rounded and ctx._rounds_fraction(z, params=(*a_s, *b_s)):
+        ctx._rounded = True
+        try:
+            return ctx.hyper(a_s, b_s, z, **kwargs)
+        finally:
+            ctx._rounded = False
     z = ctx.convert(z)
     if ctx.isnan(z):
         return ctx.nan
@@ -360,6 +392,7 @@ def _hyp0f1(ctx, b_s, z, **kwargs):
             try:
                 ctx.prec += 12 + magz//2
                 def h():
+                    ctx._rounded = True
                     w = ctx.sqrt(-z)
                     jw = ctx.j*w
                     u = 1/(4*jw)
@@ -400,6 +433,7 @@ def _hyp1f1(ctx, a_s, b_s, z, **kwargs):
                         E = ctx.expjpi(ctx.fneg(a, exact=True))
                     else:
                         E = ctx.expjpi(a)
+                    ctx._check_exact(a, b, inverse=z)
                     rz = 1/z
                     T1 = ([E,z], [1,-a], [b], [b-a], [a, 1+a-b], [], -rz)
                     T2 = ([ctx.exp(z),z], [1,a-b], [b], [a], [b-a, 1-a], [], rz)
@@ -520,12 +554,14 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
                 raise
 
     orig = ctx.prec
+    rounded = ctx._rounded
     try:
         ctx.prec += 10
 
         # Use 1/z transformation
         if absz >= 1.3:
             def h(a,b):
+                ctx._check_exact(a, b, c, inverse=z)
                 t = MPQ(1)-c; ab = a-b; rz = 1/z
                 T1 = ([-z],[-a], [c,-ab],[b,c-a], [a,t+a],[MPQ(1)+ab],  rz)
                 T2 = ([-z],[-b], [c,ab],[a,c-b], [b,t+b],[MPQ(1)-ab],  rz)
@@ -535,6 +571,7 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
         # Use 1-z transformation
         elif abs(1-z) <= 0.75:
             def h(a,b):
+                ctx._check_exact(a, b, c, z)
                 t = c-a-b; ca = c-a; cb = c-b; rz = 1-z
                 T1 = [], [], [c,t], [ca,cb], [a,b], [1-t], rz
                 T2 = [rz], [t], [c,a+b-c], [a,b], [ca,cb], [1+t], rz
@@ -543,6 +580,7 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
 
         # Use z/(z-1) transformation
         elif abs(z/(z-1)) <= 0.75:
+            ctx._check_exact(b, c, z, inverse=z-1)
             v = ctx.hyp2f1(a, c-b, c, z/(z-1)) / (1-z)**a
 
         # Remaining part of unit circle
@@ -551,6 +589,7 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
 
     finally:
         ctx.prec = orig
+        ctx._rounded = rounded
     return +v
 
 @defun
@@ -739,6 +778,7 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
         a_s = list(args[:p])
         b_s = list(args[p:])
         Ts = []
+        ctx._check_exact(*args, inverse=z)
         recz = ctx.one/z
         negz = ctx.fneg(z, exact=True)
         for k in range(q+1):
@@ -794,7 +834,7 @@ def _hyp_borel(ctx, p, q, a_s, b_s, z, **kwargs):
                 return +s
     finally:
         ctx.prec = prec
-    if p <= q+3:
+    if p <= q+3 and ctx._borel_quad:
         contour = kwargs.get('contour')
         if not contour:
             if ctx.arg(z) < 0.25:
@@ -843,6 +883,7 @@ def _hyp2f2(ctx, a_s, b_s, z, **kwargs):
                 # http://functions.wolfram.com/HypergeometricFunctions/
                 # Hypergeometric2F2/06/02/02/0002/
                 def h(a1,a2,b1,b2):
+                    ctx._rounded = True
                     X = a1+a2-b1-b2
                     A2 = a1+a2
                     B2 = b1+b2
@@ -916,6 +957,7 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
                 # http://functions.wolfram.com/HypergeometricFunctions/
                 # Hypergeometric1F2/06/02/03/
                 def h(a1,b1,b2):
+                    ctx._rounded = True
                     X = MPQ(1,2)*(a1-b1-b2+MPQ(1,2))
                     c = {}
                     c[0] = ctx.one
@@ -996,6 +1038,7 @@ def _hyp2f3(ctx, a_s, b_s, z, **kwargs):
                 # http://functions.wolfram.com/HypergeometricFunctions/
                 # Hypergeometric2F3/06/02/03/01/0002/
                 def h(a1,a2,b1,b2,b3):
+                    ctx._rounded = True
                     X = MPQ(1,2)*(a1+a2-b1-b2-b3+MPQ(1,2))
                     A2 = a1+a2
                     B3 = b1+b2+b3
@@ -1067,6 +1110,7 @@ def _hyp2f0(ctx, a_s, b_s, z, **kwargs):
             raise
         pass
     def h(a, b):
+        ctx._check_exact(a, b, inverse=z)
         w = ctx.sinpi(b)
         rz = -1/z
         T1 = ([ctx.pi,w,rz],[1,-1,a],[],[a-b+1,b],[a],[b],rz)
@@ -1090,6 +1134,7 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, *, eliminate=True,
     q = m + len(bq)
     a = an+ap
     b = bm+bq
+    rounded = r != 1 or ctx._rounds_fraction(*a, *b, z)
     a = [ctx.convert(_) for _ in a]
     b = [ctx.convert(_) for _ in b]
     z = ctx.convert(z)
@@ -1105,6 +1150,8 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, *, eliminate=True,
         print("Meijer G m,n,p,q,series =", m,n,p,q,series)
     if series == 1:
         def h(*args):
+            ctx._check_exact(z, *args)
+            ctx._rounded |= rounded
             a = args[:p]
             b = args[p:]
             terms = []
@@ -1122,6 +1169,8 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, *, eliminate=True,
             return terms
     else:
         def h(*args):
+            ctx._check_exact(*args, inverse=z)
+            ctx._rounded |= rounded
             a = args[:p]
             b = args[p:]
             terms = []
@@ -1143,6 +1192,7 @@ def meijerg(ctx, a_s, b_s, z, r=1, series=None, *, eliminate=True,
     return ctx.hypercomb(h, a+b, **kwargs)
 
 @defun
+@restores_rounded
 def foxh(ctx, aA_s, bB_s, z, r=1, series=None,
          *, eliminate=True, eliminate_all=False,
          force_series=False, asymp_tol=None, maxprec=None,
@@ -1158,12 +1208,17 @@ def foxh(ctx, aA_s, bB_s, z, r=1, series=None,
     q = m + len(bBq)
     aA = aAn+aAp
     bB = bBm+bBq
-    a = [ctx.convert(a) for a, _ in aA]
-    b = [ctx.convert(b) for b, _ in bB]
+    a = [a for a, _ in aA]
+    b = [b for b, _ in bB]
     A = [A for _, A in aA]
     B = [B for _, B in bB]
+    ctx._rounded |= ctx._rounds_fraction(*a, *b, z, r, params=A+B)
+    a = [ctx.convert(ai) for ai in a]
+    b = [ctx.convert(bj) for bj in b]
     z = ctx.convert(z)
     r = ctx.convert(r)
+    # These arguments are rounded below
+    ctx._rounded |= any(x != +x for x in (*a, *b, z, r))
 
     A = [ctx._convert_param(Ai) for Ai in A]
     B = [ctx._convert_param(Bj) for Bj in B]
@@ -1212,6 +1267,7 @@ def foxh(ctx, aA_s, bB_s, z, r=1, series=None,
 
     prefactor *= (2 * ctx.pi)**(c_star - a_star/2) * M
 
+    ctx._rounded |= max(A + B, default=1) > 1
     return prefactor * meijerg(
         ctx,
         [a_tilde[:n_tilde], a_tilde[n_tilde:]],
@@ -1239,6 +1295,7 @@ def appellf1(ctx, a, b1, b2, c, x, y, *, eliminate=True, eliminate_all=False,
     # With fixed precision, hyp2f1() can be less accurate than
     # the double series used for ok(x).
     if x == y and not (ctx._fixed_precision and ok(x)):
+        ctx._check_exact(b1, b2)
         return ctx.hyp2f1(a, b1+b2, c, x, **kwargs)
     # Finite cases
     if ctx.isnpint(a):
@@ -1256,6 +1313,7 @@ def appellf1(ctx, a, b1, b2, c, x, y, *, eliminate=True, eliminate_all=False,
             if not ok(u1):
                 raise ValueError("Analytic continuation not implemented")
             #print "Using analytic continuation"
+            ctx._check_exact(a, b1, b2, c, x, y, inverse=x-1)
             return (1-x)**(-b1)*(1-y)**(c-a-b2)*\
                 ctx.appellf1(c-a,b1,c-b1-b2,c,u1,y,**kwargs)
     return ctx.hyper2d({'m+n':[a],'m':[b1],'n':[b2]}, {'m+n':[c]}, x,y, **kwargs)
@@ -1606,6 +1664,7 @@ def bihyper(ctx, a_s, b_s, z, *, eliminate=True, eliminate_all=False,
         return ctx.zero * z
     neg = (p-q) % 2
     def h(*c_s):
+        ctx._check_exact(*c_s, inverse=z)
         a_s = list(c_s[:p])
         b_s = list(c_s[p:])
         aa_s = [2-b for b in b_s]

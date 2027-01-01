@@ -240,6 +240,11 @@ def test_gamma_quotients():
     assert binomial(4.5, 1.5) == 6.5625
     assert binomial(1100,1) == 1100
     assert binomial(1100,2) == 604450
+    # tiny x: x - n + 1 used to be rounded next to a pole of gamma
+    for x in [1e-30, -1e-40, 1e-100]:
+        for ctx in [fp, mp]:
+            assert ctx.almosteq(ctx.ff(x, 3), x*(x-1)*(x-2), abs_eps=0)
+            assert ctx.almosteq(ctx.binomial(x, 3), x*(x-1)*(x-2)/6, abs_eps=0)
     assert beta(1,1) == 1
     assert beta(0,0) == inf
     assert beta(3,0) == inf
@@ -369,6 +374,14 @@ def test_issue_518():
     # values close to the poles: fp.psi agrees with mp.psi
     for z in [-28.3, -28.4, -74.1]:
         assert mp.psi(1, z).ae(fp.psi(1, z))
+
+def test_issue_1273():
+    # Arb reference value
+    assert zeta(30+1j, 1000).ae(mpc(2.76529054939859e-89-2.13969996376802e-89j),
+                                rel_eps=1e-13, abs_eps=0)
+    for s, a in [(20+5j, 100), (10+1j, 10**6), (30.5+0j, 1000), (5+1j, 50)]:
+        ref = extraprec(600)(zeta)(s, a)
+        assert zeta(s, a).ae(ref, rel_eps=mpf(2)**-50, abs_eps=0)
 
 def test_polygamma():
     psi0 = lambda z: psi(0,z)
