@@ -373,16 +373,13 @@ def jacobi(ctx, n, a, b, x, *, eliminate=True, eliminate_all=False,
     kwargs = ctx._set_hyper_kwargs(eliminate, eliminate_all,
                                    force_series, asymp_tol, maxprec,
                                    maxterms, zeroprec, infprec, verbose)
-    if not ctx.isnpint(a):
+    if not (ctx.isint(a) and a < 0):
         def h(n):
             return (([], [], [a+n+1], [n+1, a+1], [-n, a+b+n+1], [a+1], (1-x)*0.5),)
         return ctx.hypercomb(h, [n], **kwargs)
-    if not ctx.isint(b):
-        def h(n, a):
-            return (([], [], [-b], [n+1, -b-n], [-n, a+b+n+1], [b+1], (x+1)*0.5),)
-        return ctx.hypercomb(h, [n, a], **kwargs)
-    # XXX: determine appropriate limit
-    return ctx.binomial(n+a,n) * ctx.hyp2f1(-n,1+n+a+b,a+1,(1-x)/2, **kwargs)
+    coeff = (ctx.gamma(n+a+1) / ctx.gamma(n+1) * ctx.power((1-x)/2,-a)
+             * ctx.ff(-n, -a) * ctx.ff(n+b+a+1,-a) / ctx.gamma(1-a))
+    return coeff * ctx.hyp2f1(-n-a,n+b+1,1-a,(1-x)/2, **kwargs)
 
 @defun_wrapped
 def laguerre(ctx, n, a, z, *, eliminate=True, eliminate_all=False,

@@ -804,7 +804,9 @@ def test_orthpoly():
     assert jacobi(1.5,5/6.,4,0).ae(-1.0851951434075508417)
     assert jacobi(-2, 1, 2, 4).ae(-0.16)
     assert jacobi(2, -1, 2.5, 4).ae(34.59375)
-    #assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(0.5, 0, 0.3, 0.25).ae(0.6033932262719388)
+    assert jacobi(0.5, -1, 0.3, 0.25).ae(-0.3697130339885981)
     assert legendre(5, 7) == 129367
     assert legendre(0.5,0).ae(0.53935260118837935667)
     assert legendre(-1,-1) == 1
