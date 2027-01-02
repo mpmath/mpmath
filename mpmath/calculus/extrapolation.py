@@ -1020,7 +1020,7 @@ def sumem(ctx, f, interval, tol=None, reject=10, integral=None,
 
         >>> sumem(lambda n: n**5-12*n**2+3*n, [-100000, 200000])
         10500155000624963999742499550000.0
-        >>> print(sum(n**5-12*n**2+3*n for n in range(-100000, 200001)))
+        >>> sum(n**5-12*n**2+3*n for n in range(-100000, 200001))
         10500155000624963999742499550000
 
     """
@@ -1768,7 +1768,6 @@ def fold_finite(ctx, f, intervals):
                 args[dim] = ctx.mpf(x)
             s += f(*args)
         return s
-    #print "Folded finite", indices
     return g
 
 # Standardize each interval to [0,inf]
@@ -1798,7 +1797,6 @@ def standardize_infinite(ctx, f, intervals):
             args = list(args)
             args[dim] += a
             return f(*args)
-    #print "Standardized infinity along dimension", dim, a, b
     return standardize_infinite(ctx, g, intervals[:-1])
 
 def fold_infinite(ctx, f, intervals):
@@ -1822,7 +1820,6 @@ def fold_infinite(ctx, f, intervals):
             args[dim2] = ctx.mpf(y)
             s += f(*args)
         return s
-    #print "Folded infinite from", len(intervals), "to", (len(intervals)-1)
     return fold_infinite(ctx, g, intervals[:-1])
 
 @defun

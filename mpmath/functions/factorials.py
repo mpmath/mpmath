@@ -142,12 +142,10 @@ def barnesg(ctx, z):
     for k in range(1, N+1):
         t = ctx.bernoulli(2*k+2) / (4*k*(k+1)*z2k)
         if abs(t) < ctx.eps:
-            #print k, N      # check how many terms were needed
             break
         z2k *= z2
         s += t
     #if k == N:
-    #    print "warning: series for barnesg failed to converge", ctx.dps
     return G*ctx.exp(s)
 
 @defun
@@ -180,25 +178,3 @@ def hyperfac(ctx, z):
     v = ctx.exp(z*ctx.loggamma(zp1))
     ctx.prec -= extra
     return v / ctx.barnesg(zp1)
-
-'''
-@defun
-def psi0(ctx, z):
-    """Shortcut for psi(0,z) (the digamma function)"""
-    return ctx.psi(0, z)
-
-@defun
-def psi1(ctx, z):
-    """Shortcut for psi(1,z) (the trigamma function)"""
-    return ctx.psi(1, z)
-
-@defun
-def psi2(ctx, z):
-    """Shortcut for psi(2,z) (the tetragamma function)"""
-    return ctx.psi(2, z)
-
-@defun
-def psi3(ctx, z):
-    """Shortcut for psi(3,z) (the pentagamma function)"""
-    return ctx.psi(3, z)
-'''

@@ -55,7 +55,6 @@ def make_hyp_summator(key):
 
     pstring = "".join(param_types)
     fname = f"hypsum_{p}_{q}_{pstring[:p]}_{pstring[p:]}_{ztype}"
-    #print "generating hypsum", fname
 
     have_complex_param = 'C' in param_types
     have_complex_arg = ztype == 'C'
@@ -288,7 +287,6 @@ def make_hyp_summator(key):
 
     exec(source, globals(), namespace)
 
-    #print source
     return source, namespace[fname]
 
 
@@ -383,7 +381,6 @@ def mpf_erfc(x, prec, rnd=round_down):
         else:
             s += term
         term_prev = term
-        #print k, to_str(from_man_exp(term, -wp, 50), 10)
         k += 1
     s = (s << wp) // sqrt_fixed(pi_fixed(wp), wp)
     s = from_man_exp(s, -wp, wp)
@@ -441,7 +438,6 @@ def complex_ei_asymptotic(zre, zim, prec):
     sim = xim
     k = 2
     while _abs(tre) + _abs(tim) > 1000:
-        #print tre, tim
         tre, tim = ((tre*xre-tim*xim)*k)>>prec, ((tre*xim+tim*xre)*k)>>prec
         sre += tre
         sim += tim
@@ -590,7 +586,7 @@ def mpf_expint(n, x, prec, rnd=round_down, gamma=False):
                 if n > 1:
                     return from_rational(1, n-1, prec, rnd), None
                 else:
-                    return finf, None
+                    raise NotImplementedError
             if x == finf:
                 return fzero, None
             return fnan, fnan
@@ -982,7 +978,6 @@ def mpf_agm(a, b, prec, rnd=round_down):
         amag = aexp+abc
         bmag = bexp+bbc
         mag_delta = amag - bmag
-    #print to_float(a), to_float(b)
     # Use agm(a,b) = agm(x*a,x*b)/x to obtain a, b ~= 1
     min_mag = min(amag,bmag)
     max_mag = max(amag,bmag)
@@ -996,7 +991,6 @@ def mpf_agm(a, b, prec, rnd=round_down):
     if n:
         a = mpf_shift(a, n)
         b = mpf_shift(b, n)
-    #print to_float(a), to_float(b)
     af = to_fixed(a, wp)
     bf = to_fixed(b, wp)
     g = agm_fixed(af, bf, wp)

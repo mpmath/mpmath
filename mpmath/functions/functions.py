@@ -1,6 +1,8 @@
 from functools import lru_cache, wraps
 from inspect import signature
 
+from .. import function_docs
+
 
 def _ctx_lru_cache(ctx, f, maxsize):
     """Cache *f* by its arguments and the context's numerical state."""
@@ -68,10 +70,25 @@ class SpecialFunctions:
 
         self.zetazero_memoized = self.memoize(self.zetazero)
 
-    # Default -- do nothing
     @classmethod
     def _wrap_specfun(cls, name, f, wrap):
-        setattr(cls, name, f)
+        if wrap:
+            def f_wrapped(ctx, *args, **kwargs):
+                convert = ctx.convert
+                args = [convert(a) for a in args]
+                prec = ctx.prec
+                try:
+                    ctx.prec += 10
+                    retval = f(ctx, *args, **kwargs)
+                finally:
+                    ctx.prec = prec
+                return +retval
+        else:
+            f_wrapped = f
+        f_wrapped.__doc__ = function_docs.__dict__.get(name, f.__doc__)
+        f_wrapped.__signature__ = signature(f)
+        f_wrapped.__name__ = f.__name__
+        setattr(cls, name, f_wrapped)
 
     # Optional fast versions of common functions in common cases.
     # If not overridden, default (generic hypergeometric series)
@@ -513,6 +530,8 @@ def _lambertw_series(ctx, z, k, tol):
             if k == 0 or (k == -1 and z.imag >= 0) or \
                          (k == 1  and z.imag < 0):
                 delta = ctx.sum_accurately(lambda: [z, ctx.exp(-1)])
+                if not delta:
+                    return -ctx.one, True
                 cancellation = -ctx.mag(delta)
                 ctx.prec += cancellation
                 # Use series given in Corless et al.
@@ -558,7 +577,7 @@ def _lambertw_series(ctx, z, k, tol):
 def lambertw(ctx, z, k=0):
     z = ctx.convert(z)
     k = int(k)
-    if not ctx.isnormal(z):
+    if not (z and ctx.isfinite(z)):
         return _lambertw_special(ctx, z, k)
     prec = ctx.prec
     ctx.prec += 20 + ctx.mag(k or 1)
@@ -653,7 +672,6 @@ def cyclotomic(ctx, n, z):
                 elif w == -1:
                     b_prod *= d
                     num_poles += 1
-    #print n, num_zeros, num_poles
     if num_zeros:
         if num_zeros > num_poles:
             p *= 0

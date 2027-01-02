@@ -479,7 +479,6 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
         finite = ctx.isnpint(a) or ctx.isnpint(b)
         zerodiv = ctx.isnpint(c) and not \
             ((ctx.isnpint(a) and c <= a) or (ctx.isnpint(b) and c <= b))
-        #print "bz", a, b, c, z, convergent, finite, zerodiv
         # Gauss's theorem gives the value if convergent
         if (convergent or finite) and not zerodiv:
             return ctx.gammaprod([c, c-a-b], [c-a, c-b], _infsign=True)
@@ -596,7 +595,6 @@ def _hypq1fq(ctx, p, q, a_s, b_s, z, **kwargs):
             #return ctx.hyper(a_s, b_s, 1-ctx.eps*2, **kwargs) * ctx.inf
             return ctx.hyper(a_s, b_s, 0.9, **kwargs) * ctx.inf
     if (p,q) == (3,2) and abs(z-1) < 0.05:   # and kwargs.get('sum1')
-        #print "Using alternate summation (experimental)"
         a1,a2,a3 = a_s
         b1,b2 = b_s
         u = b1+b2-a3
@@ -836,7 +834,6 @@ def _hyp2f2(ctx, a_s, b_s, z, **kwargs):
     # TODO: much of the following could be shared with 2F3 instead of
     # copypasted
     if can_use_asymptotic:
-        #print "using asymp"
         try:
             try:
                 ctx.prec += asymp_extraprec
@@ -859,11 +856,9 @@ def _hyp2f2(ctx, a_s, b_s, z, **kwargs):
                             c[k] = ctx.one/k * (uu1*c[k-1]-uu2*c[k-2])
                         t1 = c[k] * z**(-k)
                         if abs(t1) < 0.1*ctx.eps:
-                            #print "Convergence :)"
                             break
                         # Quit if the series doesn't converge quickly enough
                         if k > 5 and abs(tprev) / abs(t1) < 1.5:
-                            #print "No convergence :("
                             raise ctx.NoConvergence
                         s1 += t1
                         tprev = t1
@@ -909,7 +904,6 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
     # TODO: much of the following could be shared with 2F3 instead of
     # copypasted
     if can_use_asymptotic:
-        #print "using asymp"
         try:
             try:
                 ctx.prec += asymp_extraprec
@@ -938,11 +932,9 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
                         t1 = (-ctx.j)**k * ctx.mpf(2)**(-k) * w
                         t2 = ctx.j**k * ctx.mpf(2)**(-k) * w
                         if abs(t1) < 0.1*ctx.eps:
-                            #print "Convergence :)"
                             break
                         # Quit if the series doesn't converge quickly enough
                         if k > 5 and abs(tprev) / abs(t1) < 1.5:
-                            #print "No convergence :("
                             raise ctx.NoConvergence
                         s1 += t1
                         s2 += t2
@@ -965,7 +957,6 @@ def _hyp1f2(ctx, a_s, b_s, z, **kwargs):
         finally:
             ctx.prec = orig
 
-    #print "not using asymp"
     return ctx.hypsum(1, 2, (a1type, b1type, b2type), [a1, b1, b2], z, **kwargs)
 
 
@@ -989,7 +980,6 @@ def _hyp2f3(ctx, a_s, b_s, z, **kwargs):
         (ctx.mag(absz) > 19) and (ctx.sqrt(absz) > 1.5*orig)
 
     if can_use_asymptotic:
-        #print "using asymp"
         try:
             try:
                 ctx.prec += asymp_extraprec
@@ -1248,14 +1238,12 @@ def appellf1(ctx, a, b1, b2, c, x, y, *, eliminate=True, eliminate_all=False,
     elif ctx.isnpint(b2):
         x, y, b1, b2 = y, x, b2, b1
     else:
-        #print x, y
         # Note: ok if |y| > 1, because
         # 2F1 implements analytic continuation
         if not ok(x):
             u1 = (x-y)/(x-1)
             if not ok(u1):
                 raise ValueError("Analytic continuation not implemented")
-            #print "Using analytic continuation"
             return (1-x)**(-b1)*(1-y)**(c-a-b2)*\
                 ctx.appellf1(c-a,b1,c-b1-b2,c,u1,y,**kwargs)
     return ctx.hyper2d({'m+n':[a],'m':[b1],'n':[b2]}, {'m+n':[c]}, x,y, **kwargs)

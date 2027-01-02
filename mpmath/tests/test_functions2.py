@@ -46,6 +46,8 @@ def test_bessel():
     assert besselj(0.25,4).ae(-0.374760630804249715)
     assert besselj(1+2j,3+4j).ae(0.319247428741872131 - 0.669557748880365678j)
     assert (besselj(3, 10**10) * 10**5).ae(0.76765081748139204023)
+    # N[FractionalD[BesselJ[1, x], {x, 1/2}]/.x->10^-20, 17]
+    assert besselj(1, 1e-20, 0.5).ae(5.641895835477563e-11)  # issue 1328
     assert bessely(-0.5, 0) == 0
     assert bessely(0.5, 0) == -inf
     assert bessely(1.5, 0) == -inf
@@ -76,6 +78,7 @@ def test_bessel():
     assert besseli(2,0) == 0
     assert besseli(-1,0) == 0
     assert besseli(-2,0) == 0
+    assert isnan(besseli(2, nan))
     assert besseli(0,0.5).ae(1.0634833707413235193)
     assert besseli(1,0.5).ae(0.25789430539089631636)
     assert besseli(-1,0.5).ae(0.25789430539089631636)
@@ -83,6 +86,8 @@ def test_bessel():
     assert besseli(0,3+4j).ae(-3.3924877882755196097-1.3239458916287264815j)
     assert besseli(0,j).ae(besselj(0,1))
     assert (besseli(3, 10**10) * mpf(10)**(-4342944813)).ae(4.2996028505491271875)
+    # N[FractionalD[BesselI[1, x], {x, 1/2}]/.x->10^-20, 17]
+    assert besseli(1, 1e-20, derivative=0.5).ae(5.641895835477563e-11)
     assert besselk(0,0) == inf
     assert besselk(1,0) == inf
     assert besselk(2,0) == inf
@@ -424,7 +429,8 @@ def test_e1():
     assert e1(fmul(-10**20, j, exact=True)).ae(6.4525128526578084421e-21 + 7.6397040444172830039e-21j, abs_eps=0, rel_eps=8*eps)
 
 def test_expint():
-    assert expint(0,0) == inf
+    pytest.raises(ValueError, lambda: expint(0,0))
+    pytest.raises(ValueError, lambda: expint(-1.5,0))
     assert expint(0,1).ae(1/e)
     assert expint(0,1.5).ae(2/exp(1.5)/3)
     assert expint(1,1).ae(-ei(-1))
@@ -452,7 +458,6 @@ def test_expint():
     assert expint(1000000,0).ae(1./999999)
     assert expint(0,2+3j).ae(-0.025019798357114678171 + 0.027980439405104419040j)
     assert expint(-1,2+3j).ae(-0.022411973626262070419 + 0.038058922011377716932j)
-    assert expint(-1.5,0) == inf
 
 def test_trig_integrals():
     mp.dps = 30
@@ -799,7 +804,9 @@ def test_orthpoly():
     assert jacobi(1.5,5/6.,4,0).ae(-1.0851951434075508417)
     assert jacobi(-2, 1, 2, 4).ae(-0.16)
     assert jacobi(2, -1, 2.5, 4).ae(34.59375)
-    #assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(2, -1, 2, 4) == 28.5
+    assert jacobi(0.5, 0, 0.3, 0.25).ae(0.6033932262719388)
+    assert jacobi(0.5, -1, 0.3, 0.25).ae(-0.3697130339885981)
     assert legendre(5, 7) == 129367
     assert legendre(0.5,0).ae(0.53935260118837935667)
     assert legendre(-1,-1) == 1
@@ -1353,7 +1360,6 @@ def test_lambertw_hard():
             type_ok = isinstance(x, mpf)
         real_ok = abs(x.real-y.real) <= abs(y.real)*8*eps
         imag_ok = abs(x.imag-y.imag) <= abs(y.imag)*8*eps
-        #print x, y, abs(x.real-y.real), abs(x.imag-y.imag)
         return real_ok and imag_ok
     # Evaluation near 0
     mp.dps = 15

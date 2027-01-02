@@ -160,13 +160,10 @@ def separate_my_zero(ctx, my_zero_number, zero_number_block, T, V, prec):
         precs = [precs[0] // 2 +3+2*index] + precs
     ctx.prec = precs[0] + guard
     r = ctx.findroot(ctx.siegelz, (t0,t1), solver ='anderson')
-    #print "first step at", ctx.dps, "digits"
     z=ctx.mpc(0.5,r)
     for prec in precs[1:]:
         ctx.prec = prec + guard
-        #print "refining to", ctx.dps, "digits"
         znew = z - ctx.zeta(z) / ctx.zeta(z, derivative=1)
-        #print "difference", ctx.nstr(abs(z-znew))
         z=ctx.mpc(0.5,ctx.im(znew))
     return ctx.im(z)
 

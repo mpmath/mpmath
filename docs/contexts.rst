@@ -288,7 +288,7 @@ Although mpmath is generally designed for arbitrary-precision arithmetic, many o
 To take advantage of this feature, simply use the ``fp`` prefix, i.e. write ``fp.func`` instead of ``func`` or ``mp.func``::
 
     >>> u = fp.erfc(0.5)
-    >>> print(u)
+    >>> u
     0.4795001221869535
     >>> type(u)
     <class 'float'>
@@ -302,7 +302,7 @@ To take advantage of this feature, simply use the ``fp`` prefix, i.e. write ``fp
     >>>
     >>> type(_[0,0])
     <class 'float'>
-    >>> print(fp.quad(fp.sin, [0, fp.pi]))    # numerical integration
+    >>> fp.quad(fp.sin, [0, fp.pi])    # numerical integration
     2.0
 
 The ``fp`` context wraps Python's ``math`` and ``cmath`` modules for elementary functions. It supports both real and complex numbers and automatically generates complex results for real inputs (``math`` raises an exception)::

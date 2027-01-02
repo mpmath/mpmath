@@ -865,19 +865,19 @@ maxterms, or set zeroprec."""
         Negating with and without roundoff::
 
             >>> n = 200000000000000000000001
-            >>> print(int(-mpf(n)))
+            >>> int(-mpf(n))
             -200000000000000016777216
-            >>> print(int(fneg(n)))
+            >>> int(fneg(n))
             -200000000000000016777216
-            >>> print(int(fneg(n, prec=log(n,2)+1)))
+            >>> int(fneg(n, prec=log(n,2)+1))
             -200000000000000000000001
-            >>> print(int(fneg(n, dps=log(n,10)+1)))
+            >>> int(fneg(n, dps=log(n,10)+1))
             -200000000000000000000001
-            >>> print(int(fneg(n, prec=inf)))
+            >>> int(fneg(n, prec=inf))
             -200000000000000000000001
-            >>> print(int(fneg(n, dps=inf)))
+            >>> int(fneg(n, dps=inf))
             -200000000000000000000001
-            >>> print(int(fneg(n, exact=True)))
+            >>> int(fneg(n, exact=True))
             -200000000000000000000001
 
         """
@@ -1055,17 +1055,17 @@ maxterms, or set zeroprec."""
         Avoiding roundoff::
 
             >>> x, y = 10**10+1, 10**15+1
-            >>> print(x*y)
+            >>> x*y
             10000000001000010000000001
-            >>> print(mpf(x) * mpf(y))
-            1.0000000001e+25
-            >>> print(int(mpf(x) * mpf(y)))
+            >>> mpf(x) * mpf(y)
+            mpf('1.0000000001000011e+25')
+            >>> int(mpf(x) * mpf(y))
             10000000001000011026399232
-            >>> print(int(fmul(x, y)))
+            >>> int(fmul(x, y))
             10000000001000011026399232
-            >>> print(int(fmul(x, y, dps=25)))
+            >>> int(fmul(x, y, dps=25))
             10000000001000010000000001
-            >>> print(int(fmul(x, y, exact=True)))
+            >>> int(fmul(x, y, exact=True))
             10000000001000010000000001
 
         Exact multiplication with complex numbers can be inefficient and may
