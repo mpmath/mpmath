@@ -373,23 +373,10 @@ def _ci_generic(ctx, z):
     njz = ctx.fneg(jz,exact=True)
     zreal = z.real
     zimag = z.imag
-    if zreal and not (ctx.isinf(z) or ctx.isnan(z)):
-        if hasattr(ctx, "nint_distance"):
-            # E_1(i*z) and E_1(-i*z) avoid the +/-i*pi branch cancellation
-            # that occurs in 0.5*(Ei(i*z) + Ei(-i*z)) for large |Re(z)|.
-            v = -0.5*(ctx.e1(jz) + ctx.e1(njz))
-        elif ctx.mag(z) > 1:
-            try:
-                v = 0.5*(
-                    ctx.exp(jz)*ctx.hyper([1,1],[],ctx.one/jz,
-                        maxterms=ctx.prec, force_series=True)/jz
-                    + ctx.exp(njz)*ctx.hyper([1,1],[],ctx.one/njz,
-                        maxterms=ctx.prec, force_series=True)/njz
-                )
-            except ctx.NoConvergence:
-                v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
-        else:
-            v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
+    if zreal and zimag:
+        # DLMF 6.2.15 (with 6.2.7):
+        # 0.5*(Ei(i*z) + Ei(-i*z)) = -0.5*(E_1(i*z) + E_1(-i*z)) for Re(z) != 0
+        v = -0.5*(ctx.e1(jz) + ctx.e1(njz))
     else:
         v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
     if zreal == 0:

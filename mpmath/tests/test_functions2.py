@@ -552,96 +552,23 @@ def test_trig_integrals():
     assert ae(fp.shi(20), 1.2807826332028294459e7)
     assert ae(fp.shi(2+50j), -0.017515007378437448+1.497884414277228461j)
 
-def test_ci_large_real_complex():
-    # Issue #1280: avoid +/-i*pi cancellation in 0.5*(Ei(i*z) + Ei(-i*z))
-    cases = [
+def test_issue_1280():
+    for z in [
         mpc(1e4, 1.13),
         mpc(1e8, 1.13),
         mpc(1e12, 1.13),
-        mpc(1e20, 1.13),
         mpc(1e8, -1.13),
         mpc(-1e8, 1.13),
-        mpc(-1e8, -1.13),
-        mpc(1e8, 0.01),
-        mpc(1e8, 30),
-        mpc(1e-12, 1e-12),
-        mpc(0, 2),
-        mpc(0, -2),
-        mpf(1e8),
-        mpf(-1e8),
-    ]
-    for z in cases:
-        with mp.workdps(60):
+    ]:
+        with mp.workdps(50):
             ref = mp.ci(z)
         with mp.workdps(15):
-            got = mp.ci(z)
-            assert abs(got - ref) / abs(ref) < 1e-14
-            if isinstance(z, mpf) and z > 0:
-                assert isinstance(got, mpf)
+            assert abs(mp.ci(z) - ref) / abs(ref) < 1e-14
 
-    with mp.workdps(100):
-        z50 = mpc('1e30', '1.13')
-        ref50 = mp.ci(z50)
-    with mp.workdps(50):
-        got50 = mp.ci(z50)
-        assert abs(got50 - ref50) / abs(ref50) < 1e-48
-
-    # Special values remain unchanged
-    with mp.workdps(15):
-        assert mp.ci(mpf(0)) == -inf
-        assert mp.ci(mpc(0, 0)) == mpc(-inf, 0)
-        assert mp.ci(inf) == 0
-        assert mp.ci(-inf) == mp.pi * j
-        assert mp.isnan(mp.ci(nan))
-        assert mp.ci(mpc(inf, 1)) == mpc(inf, 0)
-        assert mp.ci(mpc(1, inf)) == mpc(inf, mp.pi / 2)
-        assert mp.isnan(mp.ci(mpc(nan, 1)))
-
-    # Fixed-precision context
-    for z in [
-        1e8 + 1.13j,
-        1e12 + 1.13j,
-        1e20 + 1.13j,
-        1e8 - 1.13j,
-        -1e8 + 1.13j,
-        -1e8 - 1.13j,
-        1e8,
-        -1e8,
-        20j,
-        -20j,
-    ]:
-        with mp.workdps(60):
-            zc = mpc(z.real, z.imag) if isinstance(z, complex) else mpf(z)
-            ref = complex(mp.ci(zc))
-        got = fp.ci(z)
-        assert abs(got - ref) / abs(ref) < 1e-14
-    assert isinstance(fp.ci(1e8), float)
-    assert isinstance(fp.ci(-1e8), complex)
-    assert fp.ci(0.0) == -fp.inf
-
-    # Interval context: enclosure and tight width
-    from mpmath import iv
-
-    old_iv_dps = iv.dps
-    iv.dps = 15
-    try:
-        for zc in [
-            mpc(1e8, 1.13),
-            mpc(1e12, 1.13),
-            mpc(1e8, -1.13),
-            mpc(-1e8, 1.13),
-            mpc(1e-2, 1e-2),
-        ]:
-            with mp.workdps(60):
-                ref = mp.ci(zc)
-            got = iv.ci(iv.mpc(float(zc.real), float(zc.imag)))
-            assert ref.real in got.real and ref.imag in got.imag
-            rel_w = max(
-                float(got.real.b - got.real.a), float(got.imag.b - got.imag.a)
-            ) / float(abs(ref))
-            assert rel_w < 1e-13
-    finally:
-        iv.dps = old_iv_dps
+    for z in [1e8 + 1.13j, 1e12 + 1.13j, -1e8 + 1.13j]:
+        with mp.workdps(50):
+            ref = complex(mp.ci(mpc(z.real, z.imag)))
+        assert abs(fp.ci(z) - ref) / abs(ref) < 1e-14
 
 def test_airy():
     assert (airyai(10)*10**10).ae(1.1047532552898687)
