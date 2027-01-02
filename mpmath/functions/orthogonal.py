@@ -309,35 +309,6 @@ def pcfw(ctx, a, z, *, eliminate=True, eliminate_all=False,
         v = v.real
     return v
 
-"""
-Even/odd PCFs. Useful?
-
-@defun
-def pcfy1(ctx, a, z, **kwargs):
-    a, _ = ctx._convert_param(n)
-    z = ctx.convert(z)
-    def h():
-        w = ctx.square_exp_arg(z)
-        w1 = ctx.fmul(w, -0.25, exact=True)
-        w2 = ctx.fmul(w, 0.5, exact=True)
-        e = ctx.exp(w1)
-        return [e], [1], [], [], [MPQ(1,2)*a+MPQ(1,4)], [MPQ(1,2)], w2
-    return ctx.hypercomb(h, [], **kwargs)
-
-@defun
-def pcfy2(ctx, a, z, **kwargs):
-    a, _ = ctx._convert_param(n)
-    z = ctx.convert(z)
-    def h():
-        w = ctx.square_exp_arg(z)
-        w1 = ctx.fmul(w, -0.25, exact=True)
-        w2 = ctx.fmul(w, 0.5, exact=True)
-        e = ctx.exp(w1)
-        return [e, z], [1, 1], [], [], [MPQ(1,2)*a+MPQ(3,4)], \
-            [MPQ(3,2)], w2
-    return ctx.hypercomb(h, [], **kwargs)
-"""
-
 @defun_wrapped
 def gegenbauer(ctx, n, a, z, *, eliminate=True, eliminate_all=False,
                force_series=False, asymp_tol=None, maxprec=None,

@@ -178,25 +178,3 @@ def hyperfac(ctx, z):
     v = ctx.exp(z*ctx.loggamma(zp1))
     ctx.prec -= extra
     return v / ctx.barnesg(zp1)
-
-'''
-@defun
-def psi0(ctx, z):
-    """Shortcut for psi(0,z) (the digamma function)"""
-    return ctx.psi(0, z)
-
-@defun
-def psi1(ctx, z):
-    """Shortcut for psi(1,z) (the trigamma function)"""
-    return ctx.psi(1, z)
-
-@defun
-def psi2(ctx, z):
-    """Shortcut for psi(2,z) (the tetragamma function)"""
-    return ctx.psi(2, z)
-
-@defun
-def psi3(ctx, z):
-    """Shortcut for psi(3,z) (the pentagamma function)"""
-    return ctx.psi(3, z)
-'''
