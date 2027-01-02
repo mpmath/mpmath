@@ -657,7 +657,14 @@ def _hurwitz(ctx, s, a=1, d=0, *, verbose=False, maxprec=None):
         ctx.prec = prec
 
 def _hurwitz_reflection_fp(ctx, s, a):
-    """Evaluate Hurwitz zeta(s, a) in FPContext for Re(s) < 0 and real a."""
+    """Evaluate Hurwitz zeta(s, a) in FPContext for Re(s) < 0 and real a.
+
+    Unlike ``_hurwitz_reflection()`` (which uses the rational reflection
+    formula DLMF 25.11.10 and ``bernpoly`` for negative integers), this
+    evaluates the general Hurwitz series (DLMF 25.11.9) on ``0 < b <= 1``
+    after shifting ``a`` into that interval, using log-space prefactors for
+    complex ``s`` to avoid float64 overflow in ``gamma(1-s)`` and ``cospi``.
+    """
     negs = -s
     v = 0.0
     b = float(a)
@@ -711,8 +718,6 @@ def _hurwitz_reflection_fp(ctx, s, a):
     log_m = base_log + half_ipi_t
     use_p = log_p.real > -745.0
     use_m = log_m.real > -745.0
-    if not (use_p or use_m):
-        return v + 0.0j
     re_t = t.real
     sp = 0.0j
     sm = 0.0j
@@ -749,6 +754,8 @@ def _hurwitz_reflection(ctx, s, a, d, atype):
         ctx._fixed_precision
         and ctx._is_real_type(a)
         and ctx.isfinite(a)
+        # Bound the O(|a|) shift loop into (0, 1] and avoid non-termination
+        # in float64 when |a| >= 2**53; _hurwitz_em handles larger a.
         and abs(a) <= 1000.0
         and (res <= -4.0 or not ctx.isnpint(s))
     ):

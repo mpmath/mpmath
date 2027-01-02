@@ -1833,8 +1833,8 @@ def test_issue_493():
     pytest.raises(OverflowError, lambda: fp.binomial(1100, 550))
 
 
-def test_fp_hurwitz_zeta_negative_re():
-    # Issue 1256: fp.zeta(s, a) for Re(s) < 0 and non-integer real a
+def test_issue_1256():
+    # fp.zeta(s, a) for Re(s) < 0 and non-integer real a
     from mpmath import mp
 
     with mp.workdps(40):
@@ -1848,36 +1848,34 @@ def test_fp_hurwitz_zeta_negative_re():
             (-50 + 80j, 0.17),
         ]
         for s, a in repro_cases:
-            ref = mp.zeta(s, a)
-            ref = complex(ref) if isinstance(s, complex) else float(ref)
+            ref = fp.convert(mp.zeta(s, a))
             got = fp.zeta(s, a)
-            assert ae(got, ref, 1e-12), (s, a, got, ref)
+            assert ae(got, ref, 1e-12)
 
         for re_s in [-30, -25, -15, -12.5, -8, -5, -4, -2.5, -0.5]:
             for im_s in [-30, -5, 0, 5, 30]:
                 s = re_s if im_s == 0 else complex(re_s, im_s)
                 for a in [0.001, 0.25, 1 / 3, 0.49, 0.5, 0.75, 0.96, 0.999, 2.25]:
-                    ref = mp.zeta(s, a)
-                    ref = complex(ref) if isinstance(s, complex) else float(ref)
+                    ref = fp.convert(mp.zeta(s, a))
                     got = fp.zeta(s, a)
                     if isinstance(s, complex):
                         assert isinstance(got, complex)
                     else:
                         assert isinstance(got, float)
                     tol = 1e-12 if re_s <= -4 else 1e-9
-                    assert ae(got, ref, tol), (s, a, got, ref)
+                    assert ae(got, ref, tol)
 
         # Negative real a follows the principal branch
         got_neg = fp.zeta(-12.5, -0.75)
-        assert ae(got_neg, complex(mp.zeta(-12.5, -0.75)), 1e-12)
+        assert ae(got_neg, fp.convert(mp.zeta(-12.5, -0.75)), 1e-12)
 
         # Negative integer s with non-integer a (including high-degree cases)
         for n in [-1, -2, -4, -10, -25, -61]:
             for a in [0.25, 0.5, 0.75, 1 / 3]:
-                ref = float(mp.zeta(n, a))
+                ref = fp.convert(mp.zeta(n, a))
                 got = fp.zeta(n, a)
                 assert isinstance(got, float)
-                assert ae(got, ref, 1e-12), (n, a, got, ref)
+                assert ae(got, ref, 1e-12)
 
     # Complex a with deeply negative Re(s) falls back to Euler-Maclaurin
     # and must raise NoConvergence rather than silently returning garbage.
