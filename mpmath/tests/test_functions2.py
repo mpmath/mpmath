@@ -690,6 +690,19 @@ def test_hyper_2f1_hard():
     # Cancellation with a large parameter involved (bug reported on sage-devel)
     assert hyp2f1(112, (51,10), (-9,10), -0.99999).ae(-1.6241361047970862961e-24, abs_eps=0, rel_eps=eps*16)
 
+def test_hyper_2f1_fp_integer():
+    # m = c-a-b is 0, 3, -4 and, only up to rounding, 0
+    for a, b, c in [(1, 1, 2), (1, 2.5, 6.5), (1.5, 2.75, 0.25),
+                    (0.1, 0.2, 0.3)]:
+        for z in [0.81, 0.9, 0.9999, 1.2, 0.9+0.3j]:
+            assert ae(fp.hyp2f1(a, b, c, z), hyp2f1(a, b, c, z))
+    # The formula for integer m doesn't work here: m isn't an integer,
+    # a+m is close to a pole, and (m-1)! is too large
+    for args, tol in [((1, 1, 3.000000001, 1-1e-12), 1e-12),
+                      ((-3.0000000000000004, 0.5, -0.5000000000000002, 0.9), 1e-2),
+                      ((-170.5, -170.75, -170.25, 0.97), 1e-2)]:
+        assert ae(fp.hyp2f1(*args), hyp2f1(*args), tol)
+
 def test_hyper_3f2_etc():
     assert hyper([1,2,3],[1.5,8],-1).ae(0.67108992351533333030)
     assert hyper([1,2,3,4],[5,6,7], -1).ae(0.90232988035425506008)

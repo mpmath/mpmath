@@ -469,6 +469,33 @@ def _hyp2f1_gosper(ctx,a,b,c,z,**kwargs):
                 raise ctx.NoConvergence
     return f1
 
+def _near_pole(x):
+    # x is 0, -1, -2, ... or close to one of them
+    n = round(x)
+    return n <= 0 and abs(x-n) < 0.01
+
+def _hyp2f1_log(ctx, a, b, c, m, z):
+    # hyp2f1(a, b, c, z) for integer m = c-a-b >= 0
+    # See https://dlmf.nist.gov/15.8.E10
+    am, bm = c-b, c-a  # a+m and b+m
+    # Finite sum
+    s = 0
+    t = 1
+    for k in range(m):
+        s += t*ctx.fac(m-k-1)
+        t *= (a+k)*(b+k)*(z-1)/(k+1)
+    # Logarithmic series, its terms are -t*u
+    u = (ctx.ln(1-z) - ctx.digamma(1) - ctx.digamma(m+1)
+         + ctx.digamma(am) + ctx.digamma(bm))
+    s -= t*u
+    k = 0
+    while abs(t) > ctx.eps*abs(s):
+        t *= (am+k)*(bm+k)*(1-z)/((k+1)*(k+m+1))
+        u += 1/(am+k) + 1/(bm+k) - 1/(k+1) - 1/(k+m+1)
+        s -= t*u
+        k += 1
+    return s*ctx.rgamma(am)*ctx.rgamma(bm)*ctx.gamma(c)
+
 @defun
 def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
     (a, atype), (b, btype) = a_s
@@ -533,6 +560,19 @@ def _hyp2f1(ctx, a_s, b_s, z, **kwargs):
 
         # Use 1-z transformation
         elif abs(1-z) <= 0.75:
+            # With fixed precision, hypercomb() is inaccurate if c-a-b is an
+            # integer (up to rounding).  Use the formula for this case, but
+            # only for small real parameters that aren't close to poles.
+            if ctx._fixed_precision and all(
+                    ctx._is_real_type(x) and abs(x) <= 10 for x in (a, b, c)):
+                m = round(c-a-b)
+                if (abs(c-a-b-m) < 1e-14
+                        and not any(_near_pole(x) for x in (a, b, c-a, c-b))):
+                    if m >= 0:
+                        return _hyp2f1_log(ctx, a, b, c, m, z)
+                    # https://dlmf.nist.gov/15.8.E12
+                    v = _hyp2f1_log(ctx, c-a, c-b, c, -m, z)
+                    return (1-z)**(c-a-b) * v
             def h(a,b):
                 t = c-a-b; ca = c-a; cb = c-b; rz = 1-z
                 T1 = [], [], [c,t], [ca,cb], [a,b], [1-t], rz
