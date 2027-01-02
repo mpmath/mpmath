@@ -370,9 +370,14 @@ def _ci_generic(ctx, z):
         if z == ctx.ninf: return ctx.pi*1j
     jz = ctx.fmul(ctx.j,z,exact=True)
     njz = ctx.fneg(jz,exact=True)
-    v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
     zreal = z.real
     zimag = z.imag
+    if zreal and zimag:
+        # DLMF 6.2.15 (with 6.2.7):
+        # 0.5*(Ei(i*z) + Ei(-i*z)) = -0.5*(E_1(i*z) + E_1(-i*z)) for Re(z) != 0
+        v = -0.5*(ctx.e1(jz) + ctx.e1(njz))
+    else:
+        v = 0.5*(ctx.ei(jz) + ctx.ei(njz))
     if zreal == 0:
         if zimag > 0: v += ctx.pi*0.5j
         if zimag < 0: v -= ctx.pi*0.5j

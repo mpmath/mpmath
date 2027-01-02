@@ -557,6 +557,24 @@ def test_trig_integrals():
     assert ae(fp.shi(20), 1.2807826332028294459e7)
     assert ae(fp.shi(2+50j), -0.017515007378437448+1.497884414277228461j)
 
+def test_issue_1280():
+    for z in [
+        mpc(1e4, 1.13),
+        mpc(1e8, 1.13),
+        mpc(1e12, 1.13),
+        mpc(1e8, -1.13),
+        mpc(-1e8, 1.13),
+    ]:
+        with mp.workdps(50):
+            ref = mp.ci(z)
+        with mp.workdps(15):
+            assert abs(mp.ci(z) - ref) / abs(ref) < 1e-14
+
+    for z in [1e8 + 1.13j, 1e12 + 1.13j, -1e8 + 1.13j]:
+        with mp.workdps(50):
+            ref = complex(mp.ci(mpc(z.real, z.imag)))
+        assert abs(fp.ci(z) - ref) / abs(ref) < 1e-14
+
 def test_airy():
     assert (airyai(10)*10**10).ae(1.1047532552898687)
     assert (airybi(10)/10**9).ae(0.45564115354822515)
